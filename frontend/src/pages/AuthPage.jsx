@@ -39,7 +39,7 @@ export default function AuthPage() {
       return;
     }
     if (mode === "register" && password.length < 8) {
-      setError("A jelszónak legalább 6 karakter hosszúnak kell lennie.");
+      setError("A jelszónak legalább 8 karakter hosszúnak kell lennie.");
       return;
     }
     if (mode === "login" && !password) {
