@@ -29,6 +29,24 @@ export default function AuthPage() {
     event.preventDefault();
     setError("");
     setSuccess("");
+
+    if (mode === "register" && !name.trim()) {
+      setError("A név megadása kötelező.");
+      return;
+    }
+    if (!email.trim() || !email.includes("@")) {
+      setError("Érvényes email cím megadása kötelező.");
+      return;
+    }
+    if (mode === "register" && password.length < 8) {
+      setError("A jelszónak legalább 6 karakter hosszúnak kell lennie.");
+      return;
+    }
+    if (mode === "login" && !password) {
+      setError("A jelszó megadása kötelező.");
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -37,9 +55,9 @@ export default function AuthPage() {
         navigate("/", { replace: true });
       } else {
         await register(name, email, password);
-        setSuccess("Sikeres regisztráció. Most jelentkezzen be.");
-        setPassword("");
         changeMode("login");
+        setPassword("");
+        setSuccess("Sikeres regisztráció. Most jelentkezzen be.");
       }
     } catch (submitError) {
       setError(submitError.message);
@@ -74,7 +92,7 @@ export default function AuthPage() {
               {error && <div className="alert alert-danger">{error}</div>}
               {success && <div className="alert alert-success">{success}</div>}
 
-              <form onSubmit={handleSubmit}>
+              <form onSubmit={handleSubmit} noValidate>
                 {mode === "register" && (
                   <div className="mb-3">
                     <label className="form-label" htmlFor="name">Név</label>

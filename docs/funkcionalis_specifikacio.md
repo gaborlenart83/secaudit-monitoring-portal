@@ -57,7 +57,7 @@
 
 ## 4. Bemeneti Validációs Szabályok
 * **URL validáció:** Kizárólag `http://` vagy `https://` előtaggal rendelkező, érvényes domain nevet tartalmazó sztring fogadható el. Tiltott értékek: `localhost`, `127.0.0.1`, `0.0.0.0`, `192.168.*`, `10.*`.
-* **Jelszó:** Minimum 6 karakter.
+* **Jelszó:** Minimum 8 karakter.
 
 ## 5. Prompt és Emberi Validációs Napló (HITL)
 * **AI-Planner (Gemini) eredeti tervezet:** Külön cron-job ütemező felületet tervezett percenkénti beállítással.
