@@ -57,6 +57,122 @@ A rendszer tervezése, megvalósítása és üzemeltetése során az alábbi jog
 
 ---
 
+## 5. Jelenlegi üzleti folyamatok modellje
+
+### Üzleti szereplők (szervezeten kívüli)
+* **Ügyfél (weboldal-tulajdonos):** Megbízó, aki weboldala elérhetőségének és alapvető biztonsági állapotának felügyeletét igényli, és hiba esetén panaszt vagy visszajelzést küld.
+* **Külső célweboldal (webszerver):** A felügyelt nyilvános internetes felület, amelynek válaszát és biztonsági fejléceit ellenőrizni kell.
+
+### Üzleti munkatársak (szervezeten belüli)
+* **Webüzemeltető munkatárs:** A weboldalak napi szintű ellenőrzését, a hibák feljegyzését és elhárítását végző dolgozó.
+* **Üzemeltetési vezető (adminisztrátor):** Az ügyféloldalak összességét felügyelő vezető, aki a nyilvántartás rendben tartásáért felel.
+
+### Üzleti entitások
+* **Weboldal-nyilvántartó táblázat:** Megosztott táblázatkezelő fájl a felügyelt URL-ekkel és kapcsolattartókkal.
+* **Ügyfél-weboldal:** A felügyelet alá vont nyilvános webcím.
+* **E-mailes hibanapló:** Kézzel írt levelek és üzenetek a korábbi leállásokról.
+* **Biztonsági ellenőrzési jegyzet:** Böngészős fejlesztői eszközökkel vagy parancssorral kinyert, kötetlen formátumú feljegyzések.
+
+### Jelenlegi üzleti folyamatok
+* **5.1. Új ügyféloldal nyilvántartásba vétele:** Ügyfél megrendeli a weboldal felügyeletét => Webüzemeltető munkatárs megnyitja a megosztott táblázatot => rögzíti a weboldal nevét, URL-jét és az ügyfél elérhetőségét => elmenti a fájlt.
+* **5.2. Weboldal elérhetőségének és biztonságának kézi ellenőrzése:** Webüzemeltető munkatárs megnyitja a böngészőt => egyesével betölti a táblázatban szereplő webcímeket => szemrevételezi, hogy az oldal elérhető-e és gyorsan tölt-e be => fejlesztői eszközzel egyenként ellenőrzi a HTTPS-t és a biztonsági fejléceket => eredményt kézzel feljegyzi vagy szóban közli.
+* **5.3. Üzemzavar (incidens) észlelése és kezelése:** Ügyfél telefonon vagy e-mailben jelzi, hogy a weboldal nem elérhető => Webüzemeltető munkatárs manuálisan ellenőrzi a hibát => elhárítja a problémát => e-mailben visszajelez az ügyfélnek, de a leállás időpontja és lezárása nem kerül központi naplóba.
+* **5.4. Weboldal kivezetése a felügyeletből:** Szerződés lejárta esetén az üzemeltetési vezető vagy munkatárs megnyitja a táblázatot => kitörli a weboldal sorát => a korábbi hibákra vonatkozó levelek szétszórtan megmaradnak a postafiókokban.
+
+---
+
+## 6. Igényelt üzleti folyamatok modellje
+
+Az új rendszer egységesíti és központosítja a fenti folyamatokat, szerepkörönként elkülönített hozzáféréssel.
+
+### Online folyamatok vendégek (nem bejelentkezett látogatók) számára
+* **6.1. Regisztráció:** Vendég megnyitja a portált => Regisztráció felület kiválasztása => e-mail cím és legalább 8 karakteres jelszó megadása => adatok ellenőrzése => felhasználói fiók létrehozása és visszajelzés.
+* **6.2. Bejelentkezés:** Vendég megnyitja a Bejelentkezés felületet => e-mail cím és jelszó megadása => jogosultság ellenőrzése => szerepkörnek megfelelő irányítópult betöltése.
+
+### Online folyamatok regisztrált felhasználók (üzemeltetők) számára
+* **6.3. Új weboldal felvétele:** Bejelentkezés => Weboldal hozzáadása űrlap kitöltése (megnevezés, nyilvános HTTP/HTTPS URL) => rendszer ellenőrzi az URL formátumát és tiltja a belső/helyi hálózati címeket => érvényes cím esetén mentés a felhasználó saját listájába.
+* **6.4. Azonnali biztonsági és elérhetőségi vizsgálat (Scan):** Bejelentkezés => saját weboldal kiválasztása => Azonnali vizsgálat indítása => rendszer lekérdezi a célweboldalt => kiértékeli a válaszidőt, a HTTPS meglétét és a biztonsági fejléceket => kiszámítja a 0–100 pontos értékelést és az A–F osztályzatot => eredmény mentése az előzményekbe => elérhetetlenség vagy 5xx szerverhiba esetén automatikus nyitott incidens létrehozása.
+* **6.5. Vizsgálati előzmények megtekintése:** Bejelentkezés => adott weboldal részleteinek megnyitása => korábbi mérések időrendi listájának, pontszámainak, válaszidejeinek és fejléc-állapotainak áttekintése.
+* **6.6. Incidens kezelése és feloldása:** Bejelentkezés => nyitott incidensek listájának megtekintése => hiba elhárítása a célrendszeren => „Megoldva” gomb megnyomása => incidens státuszának lezárása időbélyeggel.
+* **6.7. Saját weboldal törlése:** Bejelentkezés => weboldal kiválasztása => törlés kezdeményezése és megerősítése => weboldal és a hozzá tartozó összes vizsgálati előzmény, valamint incidens törlése.
+
+### Online folyamatok adminisztrátorok számára
+* **6.8. Rendszerszintű áttekintés:** Adminisztrátori bejelentkezés => Admin műszerfal megnyitása => összesített rendszerstatisztikák és a rendszerben rögzített valamennyi weboldal áttekintése.
+* **6.9. Weboldal moderálása:** Adminisztrátori bejelentkezés => Admin műszerfal => szabálytalan vagy inaktív weboldal kiválasztása => törlés végrehajtása a kapcsolódó naplóadatokkal együtt.
+
+### Igényelt üzleti folyamat lefutása (úszósávos aktivitásdiagram)
+
+Az alábbi úszósávos aktivitásdiagram a rendszer központi üzleti folyamatát — az azonnali biztonsági és elérhetőségi vizsgálatot, valamint az esetleges incidens feloldását — mutatja be a résztvevő szereplők felelősségi körei szerint:
+
+```mermaid
+flowchart TD
+    subgraph Felhasznalo ["Felhasználó (Üzemeltető)"]
+        Start((Kezdet))
+        U1["Weboldal kiválasztása és vizsgálat indítása"]
+        U2["Eredmény (0–100 pont, A–F) és fejlécek megtekintése"]
+        U3["Hiba elhárítása után incidens megoldottnak jelölése"]
+        End((Vége))
+    end
+
+    subgraph Rendszer ["SecAudit Rendszer"]
+        S1{"URL érvényes és publikus?"}
+        S_Err["Tiltott vagy hibás cím elutasítása, hibaüzenet"]
+        S2["Válaszidő, HTTPS és biztonsági fejlécek értékelése"]
+        S3["0–100 pont és A–F osztályzat mentése az előzményekbe"]
+        S4{"Az oldal elérhető? (HTTP < 500)"}
+        S5["Nyitott incidens automatikus rögzítése"]
+        S6["Incidens lezárása (Megoldva státusz)"]
+    end
+
+    subgraph Celoldal ["Külső célweboldal"]
+        C1["Passzív HTTP/HTTPS kérés fogadása és válaszadás"]
+    end
+
+    Start --> U1
+    U1 --> S1
+    S1 -- "[Nem]" --> S_Err
+    S_Err --> End
+    S1 -- "[Igen]" --> C1
+    C1 --> S2
+    S2 --> S3
+    S3 --> S4
+    S4 -- "[Igen]" --> U2
+    U2 --> End
+    S4 -- "[Nem]" --> S5
+    S5 --> U3
+    U3 --> S6
+    S6 --> End
+```
+
+**Az ábra szöveges magyarázata:** A folyamat három úszósávra oszlik: a **Felhasználó (Üzemeltető)** indítja el a vizsgálatot, a **SecAudit Rendszer** végzi az ellenőrzést és az adattárolást, a **Külső célweboldal** pedig a vizsgált webszerver. A rendszer első lépésben ellenőrzi, hogy a megadott URL érvényes és nyilvános internetes cím-e (a belső/privát hálózati címeket biztonsági okból elutasítja). Érvényes cím esetén lekérdezi a célweboldalt, kiértékeli a válaszidőt, a HTTPS-t és a biztonsági fejléceket, majd rögzíti az eredményt. Ha az oldal elérhető (HTTP státuszkód < 500), a felhasználó azonnal megtekintheti az osztályzatot és a részleteket; ha az oldal nem elérhető vagy szerverhibát ad, a rendszer automatikusan nyitott incidenst hoz létre, amelyet a felhasználó a hiba kijavítása után megoldottnak jelölhet.
+
+---
+
+## 8. Irányított és szabad szöveges riportok szövege
+
+A követelmények pontos feltárása érdekében kétlépcsős egyeztetés történt a megrendelő képviselőjével: először kötetlen, szabad riportban hangzottak el az alapigények, majd irányított kérdőívvel számszerűsítettük a nemfunkcionális elvárásokat és a verzióhatárokat.
+
+### 8.1. Szabad riport kivonata
+
+**Kérdező:** *Hogyan kellene működnie az új rendszernek, és milyen napi problémát oldjon meg?*
+
+**Megrendelő:**  
+> „Jelenleg több ügyfélweboldalt tartunk karban, és elegünk van abból, hogy minden reggel kézzel nyitogatjuk meg őket böngészőben, meg Excelben vezetjük, hogy kinek melyik oldala hol fut. Egy olyan egyszerű, webes portált szeretnénk, ahová a kollégáink — vagy akár később az ügyfeleink is — be tudnak regisztrálni és belépni. Belépés után mindenki fel tudja venni a saját weboldalait, és egy gombnyomással meg tudja nézni, hogy elérhető-e az oldal, mennyire gyors, van-e rajta HTTPS, és rendben vannak-e az alapvető biztonsági fejlécei.  
+> Fontos, hogy ne csak nyers technikai adatokat kapjunk, hanem egy érthető, 0-tól 100-ig terjedő pontszámot és egy A-tól F-ig tartó osztályzatot, mert ezt az ügyfelek is azonnal megértik. A korábbi ellenőrzéseket vissza lehessen nézni, ha pedig egy oldal nem elérhető vagy szerverhibát dob, akkor nyíljon róla egy hibaesemény, amit később megoldottnak tudunk pipálni. Kell egy admin felület is, ahol az üzemeltetési vezető látja az összes felvett oldalt és le tudja törölni a hibás vagy felesleges bejegyzéseket. Később jó lenne, ha a rendszer magától, időzítve is ellenőrizne és e-mailt küldene, de első körben a megbízható manuális vizsgálat és hibanyilvántartás a legfontosabb.”
+
+### 8.2. Irányított riport (kérdőív és válaszok)
+
+| Kérdés | Megrendelői válasz |
+| :--- | :--- |
+| **1. Hány szerepkört kell kezelnie a rendszernek?** | Három szerepkört: nem bejelentkezett látogató (vendég), regisztrált felhasználó (üzemeltető), valamint rendszeradminisztrátor. |
+| **2. Milyen erősségű jelszót várnak el a regisztrációnál?** | A felhasználói fiókok védelme érdekében a jelszó legyen legalább 8 karakter hosszú, és a rendszer ne tárolja olvasható szövegként. |
+| **3. Milyen gyorsan reagáljon a felület és egy vizsgálat?** | A felhasználói felület és az adatok lekérdezése normál hálózati körülmények között 2 másodpercen belül válaszoljon; egy weboldal vizsgálata legfeljebb 5 másodperces időtúllépéssel (timeout) fusson le, hogy egy leállt szerver ne fagyassza le az alkalmazást. |
+| **4. Milyen eszközökön és környezetben fogják használni?** | Böngészőből, Windows, Linux és mobil/tablet eszközökről egyaránt; a szerveroldal ne legyen Windows-hoz kötött, legyen könnyen telepíthető és üzemeltethető. |
+| **5. Milyen biztonsági korlátozások szükségesek a vizsgálónál?** | Szigorúan tilos port-szkennelést vagy támadást végezni; a rendszer csak nyilvános HTTP/HTTPS oldalakat kérdezhet le, a belső vagy helyi hálózati címeket (pl. `localhost`, privát IP-k) mindenképp blokkolni kell. |
+| **6. Mi kerüljön az 1.0-s átadásba, és mi maradhat későbbi verzióra (2.0)?** | Az 1.0-s verzió tartalmazza a regisztrációt/belépést, a weboldalak felvételét/listázását/törlését, az azonnali vizsgálatot, az előzményeket, az incidenskezelést és az admin moderációt. Az időzített háttérvizsgálat, az e-mail értesítés, a weboldal-szerkesztés/szüneteltetés és a felhasználók adminisztrációs listázása a 2.0-s verzióba kerülhet. |
+
+---
+
 ## 9. Fogalomszótár
 
 * **Uptime (Rendelkezésre állás):** Annak mérőszáma, hogy egy weboldal vagy webszerver elérhető-e és hibamentesen kiszolgálja-e a beérkező kéréseket.
