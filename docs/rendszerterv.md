@@ -418,3 +418,89 @@ A tervezés és a finomítás során az AI által generált javaslatokat a proje
 * **2. Dokumentáció és implementáció szinkronizálása (`v2.0` QA felülvizsgálat):**
   * *Észlelés:* A `v2.0` dokumentációs átdolgozás során eltérés mutatkozott az elméleti erőforrásnevek (`/api/websites`, `Website`) és a tényleges backend implementáció (`/api/sites`, `/api/admin/overview`, `MONITORED_SITE`, `INCIDENT_LOG`, `Swagger UI /api-docs`), valamint a korábbi 6 és 8 karakteres jelszókövetelmény között.
   * *Vezető Fejlesztő (Humán) korrekció:* A teljes dokumentáció egységesítve lett a 8 karakteres jelszóminimumra és a tényleges kódbázis REST végpontjaira, portjaira (`3000`, `5000`, `3306`) és adatbázis-tábláira, a `urlValidator.js` és `securityScorer.js` modulok tesztlefedettsége pedig `Jest` segítségével `93,12%`-ra emelkedett `GitHub Actions` CI ellenőrzés mellett.
+
+  ---
+
+## 10. Tesztterv
+
+A tesztelés célja annak igazolása, hogy a SecAudit rendszer a `KÖV-01`–`KÖV-07` és `NFK-01`–`NFK-06` követelményeknek megfelelően, hibamentesen, biztonságosan és reszponzívan működik. A minőségbiztosítás három egymásra épülő szintre tagolódik.
+
+### 10.1. Automatizált egységtesztek (Unit Testing) és CI
+
+* **Tesztkeretrendszer:** `Jest` (`backend/tests/`).
+* **Tesztelt kritikus modulok:**
+  * `securityScorer.test.js` – a `calculateSecurityScore()` függvény pontlevonási szabályai (HTTPS, CSP, HSTS, X-Frame-Options, lassú válaszidő > 1000 ms), határértékei (`A`–`F` ponthatárok) és hibás/elérhetetlen állapotai (`statusCode === 0` vagy `>= 500` → `0` pont / `F`).
+  * `urlValidator.test.js` – az `SSRF`-szűrő pozitív és negatív esetei: publikus HTTP/HTTPS URL-ek elfogadása, tiltott protokollok (`file://`, `ftp://`, `javascript:`), `localhost` és privát/belső/link-local/CGNAT IPv4 és IPv6 címek blokkolása.
+* **Elvárt és mért eredmények:**
+  * Lefutó egységtesztek száma: **43 / 43 sikeres (`PASS`)**.
+  * Kódlefedettség (`npm run test:coverage`): **93,12% Statements** és **97,91% Lines** (meghaladja az `NFK-05` által előírt ≥ 90%-os küszöbértéket).
+* **Folyamatos integráció (CI):** A `.github/workflows/ci.yml` munkafolyamat minden `main` push és Pull Request esetén automatikusan telepíti a függőségeket és lefuttatja a `Jest` tesztcsomagot; piros CI-futással kód nem olvasztható be.
+
+### 10.2. API és integrációs tesztelés
+
+* **Eszközök:** Beépített interaktív **Swagger UI** (`/api-docs`), valamint HTTP-kliens tesztek az élő `Docker Compose` környezet ellen.
+* **Vizsgált területek:**
+  * Regisztrációs validáció (8 karakteres jelszóminimum, foglalt e-mail cím → `409 Conflict`).
+  * Hitelesítés nélküli védett kérések elutasítása (`401 Unauthorized`).
+  * Jogosultság- és IDOR-védelem: sima `USER` hozzáférési kísérlete `/api/admin/overview` vagy más felhasználó weboldala/incidense ellen (`403 Forbidden` / `404 Not Found`).
+  * Kaszkádolt törlés (`DELETE /api/sites/:id`, `DELETE /api/admin/sites/:id`) után a kapcsolódó `SECURITY_SCAN` és `INCIDENT_LOG` sorok maradéktalan eltűnése (`NFK-06`).
+
+### 10.3. Rendszer-, felületi (Alpha/Beta) és reszponzivitási tesztelés
+
+* **Tesztelt folyamatok:** A Funkcionális specifikáció `UC-01`–`UC-06` használati eseteinek végigfuttatása valós böngészőben (asztali `1920×1080`, laptop `1366×768` és mobil `375 px` nézetben).
+* **Hibatűrési próba:** Nem létező vagy 5xx hibát adó célweboldal szkennelése — elvárás a legfeljebb 5 másodperces lefutás, a szabályozott `0/100 (F)` eredmény és az automatikus `INCIDENT_LOG` rekord keletkezése rendszerleállás nélkül.
+* **Dokumentálás:** A manuális tesztesetek részletes lépéseit, elvárt és tényleges eredményeit a `docs/tesztjegyzokonyv.md` dokumentum rögzíti.
+
+---
+
+## 11. Telepítési terv
+
+A SecAudit konténerizált felépítése lehetővé teszi az azonos lépésekkel történő telepítést helyi fejlesztői gépen és Linux szerverkörnyezetben (pl. **Oracle Cloud Always Free Ubuntu LTS VPS**).
+
+### 11.1. Rendszerkövetelmények és előfeltételek
+
+* **Operációs rendszer:** Ubuntu 22.04 / 24.04 LTS (vagy bármely `Docker`-kompatibilis Linux / macOS / Windows WSL2 környezet).
+* **Hardver:** Minimum 1 vCPU, 1 GB RAM, 10 GB szabad tárhely.
+* **Szükséges szoftverek:** `Git`, `Docker Engine` (24+), `Docker Compose` v2 (`docker compose`).
+* **Hálózati portok:** `3000` (Frontend), `5000` (Backend REST API és Swagger UI), `3306` (MySQL – kizárólag belső Docker hálózaton ajánlott, éles VPS-en kívülről tűzfallal zárandó).
+
+### 11.2. Telepítés lépései
+
+1. **Forráskód letöltése:**
+   ```bash
+   git clone [https://github.com/gaborlenart83/SecAudit.git](https://github.com/gaborlenart83/SecAudit.git)
+   cd SecAudit
+   ```
+
+2. **Környezeti változók konfigurálása:**  
+   A projekt gyökerében (illetve a `backend/` mappában a minta `.env.example` alapján) létre kell hozni a `.env` fájlt az adatbázis-kapcsolat és a `JWT` aláíró kulcs megadásával:
+   ```env
+   MYSQL_ROOT_PASSWORD=<eros_root_jelszo>
+   MYSQL_DATABASE=secaudit
+   MYSQL_USER=secaudit_user
+   MYSQL_PASSWORD=<eros_db_jelszo>
+   DATABASE_URL="mysql://secaudit_user:<eros_db_jelszo>@db:3306/secaudit"
+   JWT_SECRET=<hosszu_veletlenszeru_titkos_kulcs>
+   PORT=5000
+   ```
+
+3. **Konténerek felépítése és indítása:**
+   ```bash
+   docker compose up -d --build
+   ```
+
+4. **Adatbázis séma és migrációk alkalmazása:**
+   ```bash
+   docker compose exec backend npx prisma migrate deploy
+   ```
+   *(Szükség esetén az első adminisztrátori fiók regisztráció után adatbázis-szinten vagy seed szkripttel `ADMIN` szerepkörre állítható.)*
+
+5. **Működés ellenőrzése (Smoke Test):**
+   * Konténerek állapota: `docker compose ps` (mindhárom szolgáltatás `Up` / `healthy`).
+   * Frontend elérése böngészőben: `http://<szerver-ip>:3000`
+   * Backend API dokumentáció (Swagger UI): `http://<szerver-ip>:5000/api-docs`
+   * Egységtesztek ellenőrzése: `docker compose exec backend npm run test:coverage`
+
+6. **Éles VPS biztonsági ajánlások (OCI Ubuntu LTS):**
+   * Tűzfalon (`ufw` / OCI Security List) kizárólag a szükséges publikus portok (`80`/`443` reverse proxy mögött, vagy demó esetén `3000` és `5000`) engedélyezése; a `3306`-os MySQL port publikus elérésének tiltása.
+   * Produkciós domain esetén HTTPS végpont biztosítása `Nginx` reverse proxy és `Let's Encrypt` tanúsítvány segítségével.
