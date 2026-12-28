@@ -1,0 +1,31 @@
+name: SecAudit CI – Backend Unit Tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  backend-tests:
+    name: Jest Unit Tesztek és Lefedettség
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Repó letöltése
+        uses: actions/checkout@v4
+
+      - name: Node.js 20 beállítása
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Függőségek telepítése
+        run: npm install
+
+      - name: Jest tesztek és lefedettség futtatása
+        run: npm run test:coverage
