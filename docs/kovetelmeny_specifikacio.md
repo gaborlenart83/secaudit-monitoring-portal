@@ -175,6 +175,17 @@ Az alábbi táblázat a rendszer funkcionális követelményeit sorolja fel modu
 | Weboldal-kezelés | **KÖV-09** | Weboldal adatainak szerkesztése és felügyelet szüneteltetése | 2.0 | A felhasználó módosíthatja a már felvett weboldalak nevét vagy URL-jét, valamint átmenetileg inaktívra állíthatja a felügyeletet (pl. tervezett karbantartás idejére) a korábbi adatok törlése nélkül. |
 | Adminisztráció | **KÖV-10** | Felhasználói fiókok adminisztrációja | 2.0 | Az adminisztrátor külön listában megtekintheti a regisztrált felhasználókat, módosíthatja szerepkörüket, illetve indokolt esetben felfüggesztheti a hozzáférésüket. |
 
+### 7.3. Nemfunkcionális követelmények
+
+| Modul | ID | Név | V. | Kifejtés |
+| :--- | :--- | :--- | :---: | :--- |
+| Teljesítmény | **NFK-01** | Válaszidő és vizsgálati időtúllépés | 1.0 | A felhasználói felület és a belső adatlekérdezések normál hálózati körülmények között legfeljebb 2 másodpercen belül válaszolnak. A külső célweboldalak ellenőrzése legfeljebb 5 másodperces időtúllépéssel (timeout) fut, így egy nem válaszoló szerver nem blokkolja a rendszert. |
+| Biztonság | **NFK-02** | Adatvédelem, hozzáférés- és SSRF-védelem | 1.0 | A felhasználói jelszavak legalább 8 karakteresek és kizárólag visszafejthetetlen formában tárolhatók. Hitelesítés nélküli vagy szerepkörön kívüli kérések 100%-át el kell utasítani. A belső/privát IPv4 és IPv6 címekre, valamint tiltott protokollokra irányuló vizsgálati próbálkozások 100%-át blokkolni kell. |
+| Hordozhatóság | **NFK-03** | Platformfüggetlenség és könnyű üzemeltetés | 1.0 | A rendszer nem függhet kereskedelmi operációs rendszertől (nem lehet kizárólag Microsoft Windows környezethez kötött). Linux alapú szerverkörnyezetben konténerizáltan, reprodukálható módon telepíthetőnek kell lennie, kliensoldalon pedig szabványos modern böngészőkből (pl. Chrome/Edge, Firefox) telepítés nélkül használható. |
+| Használhatóság | **NFK-04** | Magyar nyelvű, reszponzív felhasználói felület | 1.0 | A kezelőfelület teljesen magyar nyelvű, átlátható, és automatikusan alkalmazkodik asztali (1920×1080), laptop (1366×768) és mobil (375 px szélesség) kijelzőméretekhez vízszintes görgetés nélkül. Minden felhasználói műveletről egyértelmű, szöveges visszajelzést ad. |
+| Megbízhatóság | **NFK-05** | Hibatűrés és automatizált tesztelhetőség | 1.0 | Egy célweboldal hibás válasza, lejárt tanúsítványa vagy elérhetetlensége nem okozhatja az alkalmazás leállását. A kritikus üzleti logika (biztonsági pontozás és URL-ellenőrzés) legalább 90%-os automatizált egységteszt-lefedettséggel és automatikus integrációs ellenőrzéssel rendelkezik. |
+| Adatintegritás | **NFK-06** | Kaszkádolt adattörlés és adatkonzisztencia | 1.0 | Egy felügyelt weboldal törlésekor a rendszer automatikusan és maradéktalanul eltávolítja a hozzá tartozó összes korábbi vizsgálati rekordot és incidenst is, megelőzve az árva vagy inkonzisztens adatok felhalmozódását. |
+
 ---
 
 ## 8. Irányított és szabad szöveges riportok szövege
