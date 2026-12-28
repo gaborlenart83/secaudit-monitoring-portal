@@ -251,6 +251,199 @@ flowchart LR
 
 ---
 
+## 7. Képernyőtervek
+
+Az alábbi vázlatok a SecAudit portál négy fő képernyőjének elrendezését és felhasználói felületi elemeit mutatják be. A felület minden képernyőn magyar nyelvű, és automatikusan alkalmazkodik asztali, laptop és mobil kijelzőkhöz.
+
+### 7.1. Bejelentkezés és regisztráció képernyő (Vendég)
+
+```text
++-------------------------------------------------------------------+
+|  SecAudit – Weboldal-biztonsági és Uptime Monitoring Portál       |
++-------------------------------------------------------------------+
+|                                                                   |
+|                +-----------------------------------+              |
+|                |  [ Bejelentkezés ]  [ Regisztráció ]             |
+|                |                                   |              |
+|                |  E-mail cím:                      |              |
+|                |  [ pelda@ceg.hu                 ] |              |
+|                |                                   |              |
+|                |  Jelszó (min. 8 karakter):        |              |
+|                |  [ ••••••••••••                 ] |              |
+|                |                                   |              |
+|                |  [!] Hibaüzenet sáv (ha hibás)    |              |
+|                |                                   |              |
+|                |         [   Belépés   ]           |              |
+|                +-----------------------------------+              |
+|                                                                   |
++-------------------------------------------------------------------+
+```
+
+* **Cél és hozzáférés:** Nem bejelentkezett látogatók (vendégek) belépési pontja (`UC-01`).
+* **Fő elemek:** Váltógomb a **Bejelentkezés** és **Regisztráció** nézet között, e-mail cím és jelszó beviteli mezők, kiemelt magyar nyelvű hibaüzenet-sáv (pl. túl rövid, 8 karakternél kevesebb jelszó, már foglalt e-mail cím vagy hibás belépési adatok esetén), valamint a küldés gomb.
+
+---
+
+### 7.2. Felhasználói irányítópult (Dashboard)
+
+```text
++-------------------------------------------------------------------+
+| SecAudit   [ Irányítópult ]  [ Admin* ]       pelda@ceg.hu [Kilép]|
++-------------------------------------------------------------------+
+|  Új weboldal hozzáadása                                           |
+|  Megnevezés: [ Céges Főoldal    ]  URL: [ [https://pelda.hu](https://pelda.hu)      ] |
+|  [ + Hozzáadás ]   (i) Csak nyilvános http:// vagy https:// cím   |
++-------------------------------------------------------------------+
+|  Saját felügyelt weboldalaim                                      |
+|  +-------------------------------------------------------------+  |
+|  | Weboldal         | Állapot  | Osztályzat | Válaszidő | Műv. |  |
+|  |------------------+----------+------------+-----------+------|  |
+|  | Céges Főoldal    | Elérhető |  A (95/100)|   184 ms  | [S]  |  |
+|  | [https://pelda.hu](https://pelda.hu) |  200 OK  |            |           | [R]  |  |
+|  |                  |          |            |           | [T]  |  |
+|  |------------------+----------+------------+-----------+------|  |
+|  | Teszt Portál     | HIBA     |  F (0/100) |    —      | [S]  |  |
+|  | [https://rossz.hu](https://rossz.hu) |  503 / 0 |  1 nyitott |           | [R]  |  |
+|  |                  |          |  incidens  |           | [T]  |  |
+|  +-------------------------------------------------------------+  |
+|  Jelmagyarázat: [S] Vizsgálat (Scan) | [R] Részletek | [T] Törlés |
++-------------------------------------------------------------------+
+  *Az "Admin" menüpont kizárólag Adminisztrátor szerepkörrel látható.
+```
+
+* **Cél és hozzáférés:** Bejelentkezett felhasználók fő munkafelülete (`UC-02`, `UC-06`).
+* **Fő elemek:**
+  * **Felső navigációs sáv:** Aktív felhasználó azonosítása, kijelentkezés, illetve adminisztrátori jogosultság esetén átjárás az Admin műszerfalra.
+  * **Új weboldal űrlap:** Megnevezés és nyilvános URL megadása. Helyi vagy privát cím (pl. `localhost`, belső IP) megadásakor azonnal magyar nyelvű biztonsági hibaüzenet jelenik meg.
+  * **Weboldalak listája:** Minden oldalhoz megjeleníti a nevet, URL-t, utolsó HTTP státuszt, a színkódolt és szöveggel is ellátott A–F osztályzat-jelvényt, a válaszidőt, az esetleges nyitott incidens jelzését, valamint a három fő műveletet (**Vizsgálat indítása**, **Részletek**, **Törlés** megerősítéssel).
+
+---
+
+### 7.3. Weboldal részletező képernyő (Előzmények és incidensek)
+
+```text
++-------------------------------------------------------------------+
+| SecAudit   [ <- Vissza az irányítópultra ]    pelda@ceg.hu [Kilép]|
++-------------------------------------------------------------------+
+|  Céges Főoldal ([https://pelda.hu](https://pelda.hu))           [ Azonnali vizsgálat ]|
++-------------------------------------------------------------------+
+|  Incidensek                                                       |
+|  +-------------------------------------------------------------+  |
+|  | Kezdet           | Hiba oka               | Állapot / Műv.  |  |
+|  |------------------+------------------------+-----------------|  |
+|  | 2026-12-20 09:14 | Szerverhiba (HTTP 503) | Nyitott [Megold]|  |
+|  | 2026-12-15 18:02 | Oldal nem elérhető     | Megoldva 18:30  |  |
+|  +-------------------------------------------------------------+  |
++-------------------------------------------------------------------+
+|  Vizsgálati előzmények (legfrissebb elöl)                         |
+|  +-------------------------------------------------------------+  |
+|  | Időpont      | Kód | Válasz | Pont / Jegy | HTTPS|HSTS|CSP|XFO|
+|  |--------------+-----+--------+-------------+------+----+---+---|
+|  | 12-20 10:05  | 200 | 184 ms | 100  [ A ]  |  OK  | OK |OK |OK |
+|  | 12-20 09:14  | 503 |   —    |   0  [ F ]  |  OK  | —  | — | — |
+|  | 12-19 14:22  | 200 | 310 ms |  65  [ C ]  |  OK  | ❌ |❌ |OK |
+|  +-------------------------------------------------------------+  |
++-------------------------------------------------------------------+
+```
+
+* **Cél és hozzáférés:** Egy kiválasztott saját weboldal előzményeinek és hibajegyeinek részletes nézete (`UC-02`, `UC-03`, `UC-04`).
+* **Fő elemek:**
+  * **Fejléc és gyorsvizsgálat:** A kiválasztott weboldal neve, kattintható URL-je és egy helyben indítható **Azonnali vizsgálat** gomb.
+  * **Incidensek blokk:** A felmerült elérhetőségi hibák listája (nyitás időpontja, hiba leírása, aktuális állapot). A nyitott incidensek mellett megjelenik a **Megoldva** gomb, lezárás után pedig a megoldás időbélyege látható.
+  * **Vizsgálati előzmények táblázat:** Időrendi napló minden korábbi mérésről, külön oszlopban feltüntetve a HTTPS, HSTS, CSP és X-Frame-Options biztonsági elemek meglétét vagy hiányát.
+
+---
+
+### 7.4. Adminisztrátori műszerfal (Admin Dashboard)
+
+```text
++-------------------------------------------------------------------+
+| SecAudit   [ Irányítópult ]  [ *Admin* ]     admin@ceg.hu [Kilép] |
++-------------------------------------------------------------------+
+|  Rendszerszintű áttekintés                                        |
+|  +-------------+  +-------------+  +-------------+  +-----------+ |
+|  | Felhasználók|  | Weboldalak  |  | Vizsgálatok |  |  Nyitott  | |
+|  |      12     |  |      34     |  |     248     |  | incidens:2| |
+|  +-------------+  +-------------+  +-------------+  +-----------+ |
++-------------------------------------------------------------------+
+|  Összes felügyelt weboldal (Moderáció)                            |
+|  +-------------------------------------------------------------+  |
+|  | Weboldal         | URL                  | Tulajdonos  | Műv. | |
+|  |------------------+----------------------+-------------+------| |
+|  | Céges Főoldal    | [https://pelda.hu](https://pelda.hu)     | peter@...   | [T]  | |
+|  | Webshop Béta     | [https://shop.hu](https://shop.hu)      | eva@...     | [T]  | |
+|  | Régi Tesztoldal  | [http://teszt.hu](http://teszt.hu)      | bela@...    | [T]  | |
+|  +-------------------------------------------------------------+  |
+|  [T] Moderációs törlés (megerősítő ablakkal, kapcsolódó adatokkal)|
++-------------------------------------------------------------------+
+```
+
+* **Cél és hozzáférés:** Kizárólag **Adminisztrátor** szerepkörrel elérhető rendszerszintű nézet (`UC-05`).
+* **Fő elemek:** Négy összesítő statisztikai kártya (felhasználók, weboldalak, futtatott vizsgálatok és nyitott incidensek száma), valamint a teljes rendszerben szereplő weboldalak táblázata a tulajdonos e-mail címével és a moderációs **Törlés** gombbal.
+
+---
+
+## 8. Forgatókönyvek (Scenariók)
+
+Az alábbi életszerű használati történetek bemutatják, hogyan zajlik a rendszer napi használata a különböző szerepkörök szemszögéből.
+
+### 8.1. Regisztráció, új ügyféloldal felvétele és sikeres biztonsági vizsgálat
+**Szereplő:** Péter, webüzemeltető munkatárs (először Vendég, majd Regisztrált felhasználó).
+
+Péter új ügyfél weboldalát veszi át üzemeltetésre. Megnyitja böngészőjében a SecAudit portált, és a **Regisztráció** fülre kattint. Megadja céges e-mail címét és egy 10 karakteres jelszót (amely megfelel a minimum 8 karakteres követelménynek), majd elküldi az űrlapot. A sikeres regisztráció után bejelentkezik, és megérkezik az üres **Irányítópultra**.
+
+A felső űrlapon megadja az ügyfél weboldalának nevét (*„Alfa Webáruház”*) és címét (`https://alfa-shop.hu`), majd a **Hozzáadás** gombra kattint. A weboldal megjelenik a listában. Péter rákattint a **Vizsgálat indítása** gombra: néhány száz ezredmásodperc múlva a rendszer megjeleníti a **85/100 – B** jelvényt és a `215 ms` válaszidőt. Péter megnyitja a **Részletek** nézetet, ahol azonnal látja, hogy a HTTPS, a CSP és az X-Frame-Options rendben van, de a **HSTS** fejléc még hiányzik — ezt feljegyzi a következő karbantartási feladatai közé.
+
+### 8.2. Tiltott belső hálózati cím elutasítása (SSRF-védelem)
+**Szereplő:** Péter, regisztrált felhasználó.
+
+Péter véletlenül a saját gépén futó fejlesztői címet (`http://localhost:8080`) vagy egy belső irodai szerver címét (`http://192.168.1.10`) próbálja felvenni az irányítópulton. A **Hozzáadás** gomb megnyomásakor a rendszer azonnal blokkolja a kérést, nem menti el a címet, és egyértelmű piros hibaüzenetben jelzi, hogy a helyi és belső hálózati címek ellenőrzése biztonsági okból tiltott. Péter kijavítja a címet a nyilvános domainre, amelyet a rendszer már hiba nélkül elfogad.
+
+### 8.3. Szerverleállás észlelése, automatikus incidens és feloldás
+**Szereplő:** Péter, regisztrált felhasználó.
+
+Egy későbbi ellenőrzéskor az egyik ügyfél webszervere átmenetileg nem válaszol (vagy `503` szerverhibát ad). Amikor Péter elindítja a vizsgálatot, a rendszer legfeljebb 5 másodperc elteltével lezárja a várakozást, `0/100 – F` eredményt rögzít a vizsgálati előzményekbe, és a felület hibamentes működése mellett automatikusan létrehoz egy **Nyitott** incidenst.
+
+Péter újraindítja az érintett webszervert, majd visszatér a SecAudit felületre, és újra lefuttatja a vizsgálatot, amely már `200 OK` eredménnyel zárul. Ezután a weboldal **Részletek** oldalán a nyitott incidens mellett megnyomja a **Megoldva** gombot. Az incidens státusza azonnal **Megoldva** állapotra vált a lezárás pontos időpontjával együtt, így a kimaradás és a helyreállítás utólag is visszakereshető marad.
+
+### 8.4. Adminisztrátori ellenőrzés és moderáció
+**Szereplő:** Anna, üzemeltetési vezető (Adminisztrátor).
+
+Anna az adminisztrátori fiókjával belépve megnyitja a felső menüből az **Admin műszerfal** nézetet. A statisztikai kártyákról leolvassa az aktuális felhasználó-, weboldal-, vizsgálat- és nyitott incidensszámot. A globális weboldallistában észreveszi, hogy egy korábbi, már megszűnt projekt tesztoldala még mindig bent maradt az egyik kolléga fiókjában. A sor végén a **Törlés** gombra kattint, megerősíti a felugró párbeszédablakban a törlést, mire a rendszer eltávolítja a weboldalt az összes kapcsolódó mérésével és incidensével együtt, és azonnal frissíti az összesítő számlálókat.
+
+---
+
+## 9. Funkció – Követelmény megfeleltetési táblázat
+
+Az alábbi nyomonkövethetőségi mátrix igazolja, hogy a követelményspecifikációból átvett valamennyi **1.0-s verziójú** funkcionális és nemfunkcionális követelmény maradéktalanul le van fedve a használati esetekben és a felhasználói felületen.
+
+### 9.1. Funkcionális követelmények megfeleltetése (`v1.0`)
+
+| Követelmény ID | Követelmény neve | Kapcsolódó használati eset | Érintett képernyő / funkció | Státusz (`v1.0`) |
+| :--- | :--- | :--- | :--- | :---: |
+| **KÖV-01** | Felhasználói regisztráció és bejelentkezés | `UC-01` | Bejelentkezés és Regisztráció képernyő (`7.1`), 8 karakteres jelszóvalidáció | Megvalósított |
+| **KÖV-02** | Saját weboldalak nyilvántartása (felvétel, listázás, törlés) | `UC-06` | Felhasználói irányítópult (`7.2`) – űrlap, saját lista, törlés megerősítéssel | Megvalósított |
+| **KÖV-03** | URL-ellenőrzés és SSRF-védelem | `UC-06`, `UC-02` | Új weboldal felvétele (`7.2`) és vizsgálat indítása – belső/privát IP és tiltott protokoll szűrése | Megvalósított |
+| **KÖV-04** | Azonnali biztonsági és elérhetőségi vizsgálat (Scan) | `UC-02` | Irányítópult (`7.2`) és Részletező (`7.3`) – Vizsgálat gomb, 0–100 pont és A–F jelvény | Megvalósított |
+| **KÖV-05** | Automatikus incidensgenerálás és incidensfeloldás | `UC-02`, `UC-04` | Weboldal részletező (`7.3`) – Incidensek blokk, „Megoldva” művelet időbélyeggel | Megvalósított |
+| **KÖV-06** | Vizsgálati előzmények megtekintése | `UC-03` | Weboldal részletező (`7.3`) – Vizsgálati előzmények táblázat fejléc-részletekkel | Megvalósított |
+| **KÖV-07** | Adminisztrátori műszerfal és weboldal-moderáció | `UC-05` | Adminisztrátori műszerfal (`7.4`) – statisztikai kártyák, globális lista, moderációs törlés | Megvalósított |
+
+*(Megjegyzés: A `KÖV-08`, `KÖV-09` és `KÖV-10` követelmények a `1.2.` fejezet szerint tudatosan a `v2.0` fejlesztési fázisba ütemezettek.)*
+
+### 9.2. Nemfunkcionális követelmények megfeleltetése (`v1.0`)
+
+| Követelmény ID | Követelmény neve | Lefedettség a funkcionális működésben |
+| :--- | :--- | :--- |
+| **NFK-01** | Válaszidő és vizsgálati időtúllépés | Az irányítópult és részletező nézetek ≤ 2 mp alatt töltenek be; az `UC-02` vizsgálat legfeljebb 5 másodperces időkorláttal fut. |
+| **NFK-02** | Adatvédelem, hozzáférés- és SSRF-védelem | Minimum 8 karakteres jelszó (`UC-01`), szerepkör- és tulajdonos-alapú elszigetelés (`UC-03`–`UC-06`), 100%-os SSRF-szűrés (`UC-02`, `UC-06`). |
+| **NFK-03** | Platformfüggetlenség és könnyű üzemeltetés | Böngészőből telepítés nélkül elérhető webes felület, konténerizált Linux-kompatibilis szerveroldallal. |
+| **NFK-04** | Magyar nyelvű, reszponzív felhasználói felület | Mind a négy képernyő (`7.1`–`7.4`) teljes egészében magyar nyelvű, asztali és mobil nézetre optimalizált, szöveges visszajelzésekkel. |
+| **NFK-05** | Hibatűrés és automatizált tesztelhetőség | Elérhetetlen célweboldal esetén szabályozott `F` értékelés és incidensnyitás (`UC-02`); a pontozási és URL-szűrő logika ≥ 90% egységteszt-lefedettséggel igazolt. |
+| **NFK-06** | Kaszkádolt adattörlés és adatkonzisztencia | Saját (`UC-06`) és adminisztrátori (`UC-05`) weboldaltörléskor minden kapcsolódó vizsgálati előzmény és incidens is automatikusan törlődik. |
+
+---
+
 ## 10. Fogalomszótár
 
 * **Állapotjelző (Osztályzat A–F):** A biztonsági és elérhetőségi vizsgálat 0–100 pontos eredményének betűjeles összefoglalása (`A`: 90–100, `B`: 75–89, `C`: 60–74, `D`: 40–59, `F`: 0–39 vagy elérhetetlen oldal).
