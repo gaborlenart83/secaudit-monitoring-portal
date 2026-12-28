@@ -234,3 +234,114 @@ flowchart TB
 * **Tulajdonosi és szerepkör-ellenőrzés (IDOR-védelem):** Minden `/api/sites/:id...` és `/api/incidents/:id/resolve` végpont ellenőrzi, hogy az erőforrás a bejelentkezett felhasználóhoz tartozik-e; a `/api/admin/*` útvonalak kizárólag `ADMIN` szerepkörrel érhetők el (`403 Forbidden` sima felhasználó esetén).
 * **Többszintű SSRF-védelem (`urlValidator.js`):** Kizárólag publikus `http://` és `https://` címek engedélyezettek; blokkolja a `localhost` hosztneveket, a privát/belső/link-local/multicast IPv4 (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `100.64.0.0/10`) és IPv6 (`::1`, `fc00::/7`, `fe80::/10`, `::ffff:...`, `64:ff9b::/96`) tartományokat.
 * **Hibakezelés és hibatűrés:** Szabványos HTTP hibakódok (`400`, `401`, `403`, `404`, `409`, `500`) magyar nyelvű JSON válaszokkal. Külső céloldal elérhetetlensége, DNS-hibája vagy 5000 ms feletti időtúllépése esetén a rendszer elkapja a kivételt, `0` pontos (`F`) mérést rögzít, és automatikusan nyitott (`isResolved = false`) rekordot ment az `INCIDENT_LOG` táblába.
+
+---
+
+## 8. Adatbázis terv
+
+### 8.1. Logikai adatmodell (Mermaid ER-Diagram)
+
+A SecAudit perzisztens adattárolását `MySQL 8.0` relációs adatbázis végzi, amelyet a backend a `Prisma ORM` (`schema.prisma`) rétegen keresztül kezel. A rendszer négy fő entitás köré épül (`USER`, `MONITORED_SITE`, `SECURITY_SCAN`, `INCIDENT_LOG`):
+
+```mermaid
+erDiagram
+    USER ||--o{ MONITORED_SITE : "owns"
+    MONITORED_SITE ||--o{ SECURITY_SCAN : "has_scans"
+    MONITORED_SITE ||--o{ INCIDENT_LOG : "triggers"
+
+    USER {
+        int id PK
+        string email UK
+        string password
+        string name
+        enum role "USER, ADMIN"
+        datetime createdAt
+    }
+
+    MONITORED_SITE {
+        int id PK
+        int userId FK
+        string name
+        string url
+        boolean isActive
+        datetime createdAt
+    }
+
+    SECURITY_SCAN {
+        int id PK
+        int siteId FK
+        int statusCode
+        int responseTimeMs
+        boolean hasHttps
+        boolean hasHsts
+        boolean hasCsp
+        boolean hasXFrame
+        int score
+        enum grade "A, B, C, D, F"
+        datetime scannedAt
+    }
+
+    INCIDENT_LOG {
+        int id PK
+        int siteId FK
+        enum severity "WARNING, CRITICAL"
+        string message
+        boolean isResolved
+        datetime createdAt
+    }
+```
+
+**Az ábra szöveges magyarázata:** A rendszer adatmodellje szigorúan 3. normálformát (3NF) követ. Egy felhasználóhoz (`USER`) nulla vagy több monitorozott weboldal (`MONITORED_SITE`) tartozhat (`1:N` kapcsolat). Minden monitorozott weboldalhoz tetszőleges számú biztonsági és elérhetőségi vizsgálati eredmény (`SECURITY_SCAN`), valamint hiba esetén automatikusan generált incidensbejegyzés (`INCIDENT_LOG`) kapcsolódhat (`1:N` kapcsolatok).
+
+### 8.2. Táblák és mezők részletes specifikációja
+
+#### `USER` (Felhasználók)
+| Mező | Típus / Megszorítás | Leírás |
+| :--- | :--- | :--- |
+| `id` | `INT`, `PK`, `AUTO_INCREMENT` | Felhasználó egyedi azonosítója. |
+| `email` | `VARCHAR`, `UNIQUE`, `NOT NULL` | Bejelentkezési e-mail cím (egyedi kulcs). |
+| `password` | `VARCHAR`, `NOT NULL` | `bcrypt` algoritmussal hashelt, sózott jelszó (soha nem nyílt szöveg). |
+| `name` | `VARCHAR`, `NOT NULL` | A felhasználó megjelenítendő neve. |
+| `role` | `ENUM('USER', 'ADMIN')`, default `'USER'` | Jogosultsági szerepkör az `RBAC` ellenőrzéshez. |
+| `createdAt` | `DATETIME`, default `CURRENT_TIMESTAMP` | A regisztráció időpontja. |
+
+#### `MONITORED_SITE` (Felügyelt weboldalak)
+| Mező | Típus / Megszorítás | Leírás |
+| :--- | :--- | :--- |
+| `id` | `INT`, `PK`, `AUTO_INCREMENT` | Monitorozott weboldal egyedi azonosítója. |
+| `userId` | `INT`, `FK` → `USER.id` (`ON DELETE CASCADE`) | A weboldal tulajdonosának azonosítója. |
+| `name` | `VARCHAR`, `NOT NULL` | A weboldal felhasználó által megadott megnevezése. |
+| `url` | `VARCHAR`, `NOT NULL` | A vizsgálandó nyilvános `http://` vagy `https://` URL. |
+| `isActive` | `BOOLEAN`, default `true` | Jelzi, hogy a weboldal felügyelete aktív-e (előkészítve a `v2.0` `KÖV-09` szüneteltetéshez). |
+| `createdAt` | `DATETIME`, default `CURRENT_TIMESTAMP` | A weboldal felvételének időpontja. |
+
+#### `SECURITY_SCAN` (Biztonsági és elérhetőségi vizsgálatok)
+| Mező | Típus / Megszorítás | Leírás |
+| :--- | :--- | :--- |
+| `id` | `INT`, `PK`, `AUTO_INCREMENT` | Vizsgálati rekord egyedi azonosítója. |
+| `siteId` | `INT`, `FK` → `MONITORED_SITE.id` (`ON DELETE CASCADE`) | A vizsgált weboldal azonosítója. |
+| `statusCode` | `INT`, `NOT NULL` | A célweboldal HTTP státuszkódja (`0`, ha nem elérhető / timeout). |
+| `responseTimeMs` | `INT`, `NOT NULL` | A mért válaszidő ezredmásodpercben (`ms`). |
+| `hasHttps` | `BOOLEAN`, `NOT NULL` | Titkosított HTTPS protokoll megléte. |
+| `hasHsts` | `BOOLEAN`, `NOT NULL` | `Strict-Transport-Security` fejléc megléte. |
+| `hasCsp` | `BOOLEAN`, `NOT NULL` | `Content-Security-Policy` fejléc megléte. |
+| `hasXFrame` | `BOOLEAN`, `NOT NULL` | `X-Frame-Options` fejléc megléte. |
+| `score` | `INT`, `NOT NULL` | Számított biztonsági pontszám (`0–100`). |
+| `grade` | `ENUM('A', 'B', 'C', 'D', 'F')`, `NOT NULL` | A pontszámhoz tartozó betűjeles osztályzat. |
+| `scannedAt` | `DATETIME`, default `CURRENT_TIMESTAMP` | A vizsgálat futtatásának időbélyege. |
+
+#### `INCIDENT_LOG` (Incidensnapló)
+| Mező | Típus / Megszorítás | Leírás |
+| :--- | :--- | :--- |
+| `id` | `INT`, `PK`, `AUTO_INCREMENT` | Incidens egyedi azonosítója. |
+| `siteId` | `INT`, `FK` → `MONITORED_SITE.id` (`ON DELETE CASCADE`) | Az érintett weboldal azonosítója. |
+| `severity` | `ENUM('WARNING', 'CRITICAL')`, `NOT NULL` | A hiba súlyossági szintje (pl. szerverhiba vagy teljes elérhetetlenség). |
+| `message` | `VARCHAR`, `NOT NULL` | A hiba rövid, emberileg olvasható leírása. |
+| `isResolved` | `BOOLEAN`, default `false` | `false`: nyitott incidens; `true`: felhasználó által megoldottnak jelölt incidens. |
+| `createdAt` | `DATETIME`, default `CURRENT_TIMESTAMP` | Az incidens keletkezésének időpontja. |
+
+### 8.3. Relációs integritás és kaszkádolt törlés (`NFK-06`)
+
+Minden idegen kulcs (`MONITORED_SITE.userId`, `SECURITY_SCAN.siteId`, `INCIDENT_LOG.siteId`) adatbázis- és `Prisma` sémaszinten **`onDelete: Cascade`** szabállyal rendelkezik. Ennek eredményeként:
+* Ha egy felhasználó vagy adminisztrátor töröl egy `MONITORED_SITE` rekordot (`DELETE /api/sites/:id` vagy `DELETE /api/admin/sites/:id`), a `MySQL` motor automatikusan és atomi módon eltávolítja az összes hozzá tartozó `SECURITY_SCAN` és `INCIDENT_LOG` sort is.
+* Nem maradhatnak árva rekordok, így az `NFK-06` adatkonzisztencia-követelmény adatbázis-szinten garantált.
