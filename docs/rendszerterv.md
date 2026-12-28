@@ -163,3 +163,73 @@ A rendszer platformfüggetlen, Linux alapú konténerizált környezetben futtat
 * **Adatbázis-kezelés:** `Prisma ORM` (sémadefiníció, migrációk, Prisma Client).
 * **Verziókezelés és projektmenedzsment:** Git, GitHub (Issues, Projects Kanban, Milestones, Pull Requests).
 * **Tesztelés és CI:** `Jest` (egységtesztek és kódlefedettség-mérés), `GitHub Actions` (automatikus CI pipeline minden `main` push és PR esetén).
+
+---
+
+## 7. Architekturális terv
+
+### 7.1. Rendszerarchitektúra és rétegek
+
+A SecAudit klasszikus **háromrétegű (3-tier) webes architektúrát** követ, amely egyértelműen szétválasztja a megjelenítési, az üzleti logikai és az adattárolási réteget:
+
+1. **Prezentációs réteg (Frontend):** `React 18` komponensalapú SPA alkalmazás `Bootstrap 5` stílusrendszerrel. Felelős a reszponzív megjelenítésért, a kliensoldali űrlapvalidációért, a `JWT` munkamenet tárolásáért és a REST API hívások lebonyolításáért.
+2. **Alkalmazási / üzleti logikai réteg (Backend):** `Node.js` + `Express` alapú REST API, amely belsőleg moduláris szerkezetre tagolódik:
+   * **Útválasztók (`routes`):** HTTP végpontok leképezése és middleware-ek láncolása.
+   * **Middleware-ek (`middleware`):** `JWT` érvényesítés (`authMiddleware`), admin jogosultság ellenőrzése (`requireAdmin`), központi hibakezelés.
+   * **Kontrollerek / Szolgáltatások (`controllers` / `services`):** Üzleti műveletek koordinálása, külső HTTP/HTTPS lekérdezés legfeljebb 5000 ms-os időkorláttal, automatikus incidenskezelés.
+   * **Segédmodulok (`utils`):** Determinisztikus biztonsági pontozó (`securityScorer.js`) és többszintű `SSRF` URL/IP-ellenőrző (`urlValidator.js`).
+3. **Adatelérési és perzisztencia réteg (Adatbázis):** `Prisma ORM` által kezelt `MySQL 8` relációs adatbázis, amely típusbiztos lekérdezéseket, séma-migrációkat és kaszkádolt törlést (`onDelete: Cascade`) biztosít.
+
+```mermaid
+flowchart TB
+    subgraph Client ["Prezentációs réteg (Böngésző)"]
+        UI["React 18 + Bootstrap 5 SPA<br/>(Auth, Dashboard, Details, Admin)"]
+    end
+
+    subgraph Backend ["Alkalmazási réteg (Node.js + Express REST API)"]
+        MW["Middleware réteg<br/>(CORS, JSON Parser, JWT Auth, RBAC)"]
+        Routes["REST Útválasztók és Kontrollerek<br/>(/api/auth, /api/websites, /api/incidents, /api/admin)"]
+        Utils["Üzleti segédmodulok<br/>(urlValidator.js – SSRF | securityScorer.js – 0–100 / A–F)"]
+        Prisma["Prisma Client ORM"]
+    end
+
+    subgraph Persistence ["Adatréteg"]
+        MySQL[("MySQL 8 Adatbázis<br/>(User, Website, SecurityScan, Incident)")]
+    end
+
+    subgraph External ["Külső hálózat"]
+        Target["Nyilvános célweboldalak<br/>(HTTP / HTTPS)"]
+    end
+
+    UI -- "HTTPS / JSON + Bearer JWT" --> MW
+    MW --> Routes
+    Routes --> Utils
+    Routes --> Prisma
+    Prisma -- "SQL (port 3306)" --> MySQL
+    Routes -- "Passzív HTTP/HTTPS kérés (timeout: 5s)" --> Target
+```
+
+**Az ábra szöveges magyarázata:** A böngészőben futó `React` felület minden adatcserét `JSON` formátumban, `Bearer JWT` fejléccel hitelesítve küld az `Express` API-nak. A beérkező kéréseket először a middleware réteg ellenőrzi (hitelesítés és szerepkör), majd a kontrollerek bevonják az `urlValidator.js` és `securityScorer.js` modulokat a biztonságos célpont-ellenőrzéshez és pontozáshoz. A perzisztens adatműveletek kizárólag a `Prisma Client` rétegen keresztül jutnak el a belső hálózaton izolált `MySQL 8` adatbázishoz, a külső célweboldalak felé pedig kizárólag ellenőrzött, időkorlátos passzív lekérdezések indulnak.
+
+### 7.2. REST API végpontok összefoglalása
+
+| Modul | Metódus | Végpont | Szerepkör | Rövid leírás |
+| :--- | :---: | :--- | :--- | :--- |
+| Hitelesítés | `POST` | `/api/auth/register` | Vendég | Új felhasználó regisztrálása (e-mail + min. 8 karakteres jelszó, `bcrypt` hash). |
+| Hitelesítés | `POST` | `/api/auth/login` | Vendég | Hitelesítés, sikeres belépéskor `JWT` token és felhasználói alapadatok visszaadása. |
+| Weboldalak | `GET` | `/api/websites` | `USER`, `ADMIN` | Bejelentkezett felhasználó saját weboldalainak listázása a legutóbbi vizsgálattal. |
+| Weboldalak | `POST` | `/api/websites` | `USER`, `ADMIN` | Új weboldal felvétele `urlValidator.js` (`SSRF`) ellenőrzéssel. |
+| Weboldalak | `DELETE` | `/api/websites/:id` | `USER`, `ADMIN` | Saját weboldal és kapcsolódó vizsgálatainak/incidenseinek kaszkádolt törlése. |
+| Vizsgálat (Scan) | `POST` | `/api/websites/:id/scan` | `USER`, `ADMIN` | Azonnali passzív vizsgálat futtatása (5s timeout), pontozás (`A–F`), hiba esetén incidensnyitás. |
+| Előzmények | `GET` | `/api/websites/:id/scans` | `USER`, `ADMIN` | Kiválasztott saját weboldal korábbi vizsgálati eredményeinek és incidenseinek lekérdezése. |
+| Incidensek | `PATCH` | `/api/incidents/:id/resolve` | `USER`, `ADMIN` | Saját weboldalhoz tartozó nyitott incidens lezárása (`RESOLVED` + `resolvedAt` időbélyeg). |
+| Adminisztráció | `GET` | `/api/admin/stats` | `ADMIN` | Rendszerszintű aggregált statisztikák (felhasználók, weboldalak, vizsgálatok, nyitott incidensek). |
+| Adminisztráció | `GET` | `/api/admin/websites` | `ADMIN` | Összes felhasználó által felvett weboldal listázása moderációhoz. |
+| Adminisztráció | `DELETE` | `/api/admin/websites/:id` | `ADMIN` | Bármely weboldal moderációs törlése kaszkádoltan. |
+
+### 7.3. Biztonsági architektúra és hibakezelési stratégia
+
+* **Hitelesítés és munkamenet-kezelés:** A jelszavak kizárólag sózott `bcrypt` hash formában kerülnek tárolásra. A sikeres bejelentkezés után kiállított `JWT` token tartalmazza a felhasználó azonosítóját és szerepkörét, és lejárati idővel (`exp`) rendelkezik.
+* **Tulajdonosi és szerepkör-ellenőrzés (IDOR-védelem):** Minden weboldal- és incidensműveletnél a backend adatbázis-szinten ellenőrzi, hogy az érintett erőforrás a bejelentkezett `userId`-hoz tartozik-e (kivéve az admin moderációs végpontokat, amelyek `ADMIN` szerepkörhöz kötöttek).
+* **Többszintű SSRF-védelem (`urlValidator.js`):** A rendszer csak `http:` és `https:` protokollt engedélyez; tiltja a `localhost` hosztneveket, a privát/belső/link-local/multicast IPv4 (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `100.64.0.0/10`) és IPv6 (`::1`, `fc00::/7`, `fe80::/10`, `::ffff:...`, `64:ff9b::/96`) tartományokat mind a weboldal felvételekor, mind a vizsgálat indításakor.
+* **Egységes hibakezelés és hibatűrés:** Az API szabványos HTTP státuszkódokkal válaszol (`400` validációs/SSRF hiba, `401` hiányzó vagy lejárt token, `403` jogosultsági hiba, `404` nem létező erőforrás, `409` foglalt e-mail, `500` váratlan belső hiba), magyar nyelvű JSON hibaüzenettel. Külső célweboldal elérhetetlensége, DNS-hibája vagy időtúllépése (`5000 ms`) esetén a kivétel elkapásra kerül: a rendszer nem áll le, hanem szabályozott `0` pontos (`F`) vizsgálati rekordot és nyitott incidenst rögzít.
