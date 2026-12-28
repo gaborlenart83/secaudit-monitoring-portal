@@ -148,6 +148,31 @@ flowchart TD
 
 ---
 
+## 8. Irányított és szabad szöveges riportok szövege
+
+A követelmények pontos feltárása érdekében kétlépcsős egyeztetés történt a megrendelő képviselőjével: először kötetlen, szabad riportban hangzottak el az alapigények, majd irányított kérdőívvel számszerűsítettük a nemfunkcionális elvárásokat és a verzióhatárokat.
+
+### 8.1. Szabad riport kivonata
+
+**Kérdező:** *Hogyan kellene működnie az új rendszernek, és milyen napi problémát oldjon meg?*
+
+**Megrendelő:**  
+> „Jelenleg több ügyfélweboldalt tartunk karban, és elegünk van abból, hogy minden reggel kézzel nyitogatjuk meg őket böngészőben, meg Excelben vezetjük, hogy kinek melyik oldala hol fut. Egy olyan egyszerű, webes portált szeretnénk, ahová a kollégáink — vagy akár később az ügyfeleink is — be tudnak regisztrálni és belépni. Belépés után mindenki fel tudja venni a saját weboldalait, és egy gombnyomással meg tudja nézni, hogy elérhető-e az oldal, mennyire gyors, van-e rajta HTTPS, és rendben vannak-e az alapvető biztonsági fejlécei.  
+> Fontos, hogy ne csak nyers technikai adatokat kapjunk, hanem egy érthető, 0-tól 100-ig terjedő pontszámot és egy A-tól F-ig tartó osztályzatot, mert ezt az ügyfelek is azonnal megértik. A korábbi ellenőrzéseket vissza lehessen nézni, ha pedig egy oldal nem elérhető vagy szerverhibát dob, akkor nyíljon róla egy hibaesemény, amit később megoldottnak tudunk pipálni. Kell egy admin felület is, ahol az üzemeltetési vezető látja az összes felvett oldalt és le tudja törölni a hibás vagy felesleges bejegyzéseket. Később jó lenne, ha a rendszer magától, időzítve is ellenőrizne és e-mailt küldene, de első körben a megbízható manuális vizsgálat és hibanyilvántartás a legfontosabb.”
+
+### 8.2. Irányított riport (kérdőív és válaszok)
+
+| Kérdés | Megrendelői válasz |
+| :--- | :--- |
+| **1. Hány szerepkört kell kezelnie a rendszernek?** | Három szerepkört: nem bejelentkezett látogató (vendég), regisztrált felhasználó (üzemeltető), valamint rendszeradminisztrátor. |
+| **2. Milyen erősségű jelszót várnak el a regisztrációnál?** | A felhasználói fiókok védelme érdekében a jelszó legyen legalább 8 karakter hosszú, és a rendszer ne tárolja olvasható szövegként. |
+| **3. Milyen gyorsan reagáljon a felület és egy vizsgálat?** | A felhasználói felület és az adatok lekérdezése normál hálózati körülmények között 2 másodpercen belül válaszoljon; egy weboldal vizsgálata legfeljebb 5 másodperces időtúllépéssel (timeout) fusson le, hogy egy leállt szerver ne fagyassza le az alkalmazást. |
+| **4. Milyen eszközökön és környezetben fogják használni?** | Böngészőből, Windows, Linux és mobil/tablet eszközökről egyaránt; a szerveroldal ne legyen Windows-hoz kötött, legyen könnyen telepíthető és üzemeltethető. |
+| **5. Milyen biztonsági korlátozások szükségesek a vizsgálónál?** | Szigorúan tilos port-szkennelést vagy támadást végezni; a rendszer csak nyilvános HTTP/HTTPS oldalakat kérdezhet le, a belső vagy helyi hálózati címeket (pl. `localhost`, privát IP-k) mindenképp blokkolni kell. |
+| **6. Mi kerüljön az 1.0-s átadásba, és mi maradhat későbbi verzióra (2.0)?** | Az 1.0-s verzió tartalmazza a regisztrációt/belépést, a weboldalak felvételét/listázását/törlését, az azonnali vizsgálatot, az előzményeket, az incidenskezelést és az admin moderációt. Az időzített háttérvizsgálat, az e-mail értesítés, a weboldal-szerkesztés/szüneteltetés és a felhasználók adminisztrációs listázása a 2.0-s verzióba kerülhet. |
+
+---
+
 ## 9. Fogalomszótár
 
 * **Uptime (Rendelkezésre állás):** Annak mérőszáma, hogy egy weboldal vagy webszerver elérhető-e és hibamentesen kiszolgálja-e a beérkező kéréseket.
