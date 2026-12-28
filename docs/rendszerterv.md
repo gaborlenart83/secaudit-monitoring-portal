@@ -234,3 +234,187 @@ flowchart TB
 * **Tulajdonosi és szerepkör-ellenőrzés (IDOR-védelem):** Minden `/api/sites/:id...` és `/api/incidents/:id/resolve` végpont ellenőrzi, hogy az erőforrás a bejelentkezett felhasználóhoz tartozik-e; a `/api/admin/*` útvonalak kizárólag `ADMIN` szerepkörrel érhetők el (`403 Forbidden` sima felhasználó esetén).
 * **Többszintű SSRF-védelem (`urlValidator.js`):** Kizárólag publikus `http://` és `https://` címek engedélyezettek; blokkolja a `localhost` hosztneveket, a privát/belső/link-local/multicast IPv4 (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `100.64.0.0/10`) és IPv6 (`::1`, `fc00::/7`, `fe80::/10`, `::ffff:...`, `64:ff9b::/96`) tartományokat.
 * **Hibakezelés és hibatűrés:** Szabványos HTTP hibakódok (`400`, `401`, `403`, `404`, `409`, `500`) magyar nyelvű JSON válaszokkal. Külső céloldal elérhetetlensége, DNS-hibája vagy 5000 ms feletti időtúllépése esetén a rendszer elkapja a kivételt, `0` pontos (`F`) mérést rögzít, és automatikusan nyitott (`isResolved = false`) rekordot ment az `INCIDENT_LOG` táblába.
+
+---
+
+## 8. Adatbázis terv
+
+### 8.1. Logikai adatmodell (Mermaid ER-Diagram)
+
+A SecAudit perzisztens adattárolását `MySQL 8.0` relációs adatbázis végzi, amelyet a backend a `Prisma ORM` (`schema.prisma`) rétegen keresztül kezel. A rendszer négy fő entitás köré épül (`USER`, `MONITORED_SITE`, `SECURITY_SCAN`, `INCIDENT_LOG`):
+
+```mermaid
+erDiagram
+    USER ||--o{ MONITORED_SITE : "owns"
+    MONITORED_SITE ||--o{ SECURITY_SCAN : "has_scans"
+    MONITORED_SITE ||--o{ INCIDENT_LOG : "triggers"
+
+    USER {
+        int id PK
+        string email UK
+        string password
+        string name
+        enum role "USER, ADMIN"
+        datetime createdAt
+    }
+
+    MONITORED_SITE {
+        int id PK
+        int userId FK
+        string name
+        string url
+        boolean isActive
+        datetime createdAt
+    }
+
+    SECURITY_SCAN {
+        int id PK
+        int siteId FK
+        int statusCode
+        int responseTimeMs
+        boolean hasHttps
+        boolean hasHsts
+        boolean hasCsp
+        boolean hasXFrame
+        int score
+        enum grade "A, B, C, D, F"
+        datetime scannedAt
+    }
+
+    INCIDENT_LOG {
+        int id PK
+        int siteId FK
+        enum severity "WARNING, CRITICAL"
+        string message
+        boolean isResolved
+        datetime createdAt
+    }
+```
+
+**Az ábra szöveges magyarázata:** A rendszer adatmodellje szigorúan 3. normálformát (3NF) követ. Egy felhasználóhoz (`USER`) nulla vagy több monitorozott weboldal (`MONITORED_SITE`) tartozhat (`1:N` kapcsolat). Minden monitorozott weboldalhoz tetszőleges számú biztonsági és elérhetőségi vizsgálati eredmény (`SECURITY_SCAN`), valamint hiba esetén automatikusan generált incidensbejegyzés (`INCIDENT_LOG`) kapcsolódhat (`1:N` kapcsolatok).
+
+### 8.2. Táblák és mezők részletes specifikációja
+
+#### `USER` (Felhasználók)
+| Mező | Típus / Megszorítás | Leírás |
+| :--- | :--- | :--- |
+| `id` | `INT`, `PK`, `AUTO_INCREMENT` | Felhasználó egyedi azonosítója. |
+| `email` | `VARCHAR`, `UNIQUE`, `NOT NULL` | Bejelentkezési e-mail cím (egyedi kulcs). |
+| `password` | `VARCHAR`, `NOT NULL` | `bcrypt` algoritmussal hashelt, sózott jelszó (soha nem nyílt szöveg). |
+| `name` | `VARCHAR`, `NOT NULL` | A felhasználó megjelenítendő neve. |
+| `role` | `ENUM('USER', 'ADMIN')`, default `'USER'` | Jogosultsági szerepkör az `RBAC` ellenőrzéshez. |
+| `createdAt` | `DATETIME`, default `CURRENT_TIMESTAMP` | A regisztráció időpontja. |
+
+#### `MONITORED_SITE` (Felügyelt weboldalak)
+| Mező | Típus / Megszorítás | Leírás |
+| :--- | :--- | :--- |
+| `id` | `INT`, `PK`, `AUTO_INCREMENT` | Monitorozott weboldal egyedi azonosítója. |
+| `userId` | `INT`, `FK` → `USER.id` (`ON DELETE CASCADE`) | A weboldal tulajdonosának azonosítója. |
+| `name` | `VARCHAR`, `NOT NULL` | A weboldal felhasználó által megadott megnevezése. |
+| `url` | `VARCHAR`, `NOT NULL` | A vizsgálandó nyilvános `http://` vagy `https://` URL. |
+| `isActive` | `BOOLEAN`, default `true` | Jelzi, hogy a weboldal felügyelete aktív-e (előkészítve a `v2.0` `KÖV-09` szüneteltetéshez). |
+| `createdAt` | `DATETIME`, default `CURRENT_TIMESTAMP` | A weboldal felvételének időpontja. |
+
+#### `SECURITY_SCAN` (Biztonsági és elérhetőségi vizsgálatok)
+| Mező | Típus / Megszorítás | Leírás |
+| :--- | :--- | :--- |
+| `id` | `INT`, `PK`, `AUTO_INCREMENT` | Vizsgálati rekord egyedi azonosítója. |
+| `siteId` | `INT`, `FK` → `MONITORED_SITE.id` (`ON DELETE CASCADE`) | A vizsgált weboldal azonosítója. |
+| `statusCode` | `INT`, `NOT NULL` | A célweboldal HTTP státuszkódja (`0`, ha nem elérhető / timeout). |
+| `responseTimeMs` | `INT`, `NOT NULL` | A mért válaszidő ezredmásodpercben (`ms`). |
+| `hasHttps` | `BOOLEAN`, `NOT NULL` | Titkosított HTTPS protokoll megléte. |
+| `hasHsts` | `BOOLEAN`, `NOT NULL` | `Strict-Transport-Security` fejléc megléte. |
+| `hasCsp` | `BOOLEAN`, `NOT NULL` | `Content-Security-Policy` fejléc megléte. |
+| `hasXFrame` | `BOOLEAN`, `NOT NULL` | `X-Frame-Options` fejléc megléte. |
+| `score` | `INT`, `NOT NULL` | Számított biztonsági pontszám (`0–100`). |
+| `grade` | `ENUM('A', 'B', 'C', 'D', 'F')`, `NOT NULL` | A pontszámhoz tartozó betűjeles osztályzat. |
+| `scannedAt` | `DATETIME`, default `CURRENT_TIMESTAMP` | A vizsgálat futtatásának időbélyege. |
+
+#### `INCIDENT_LOG` (Incidensnapló)
+| Mező | Típus / Megszorítás | Leírás |
+| :--- | :--- | :--- |
+| `id` | `INT`, `PK`, `AUTO_INCREMENT` | Incidens egyedi azonosítója. |
+| `siteId` | `INT`, `FK` → `MONITORED_SITE.id` (`ON DELETE CASCADE`) | Az érintett weboldal azonosítója. |
+| `severity` | `ENUM('WARNING', 'CRITICAL')`, `NOT NULL` | A hiba súlyossági szintje (pl. szerverhiba vagy teljes elérhetetlenség). |
+| `message` | `VARCHAR`, `NOT NULL` | A hiba rövid, emberileg olvasható leírása. |
+| `isResolved` | `BOOLEAN`, default `false` | `false`: nyitott incidens; `true`: felhasználó által megoldottnak jelölt incidens. |
+| `createdAt` | `DATETIME`, default `CURRENT_TIMESTAMP` | Az incidens keletkezésének időpontja. |
+
+### 8.3. Relációs integritás és kaszkádolt törlés (`NFK-06`)
+
+Minden idegen kulcs (`MONITORED_SITE.userId`, `SECURITY_SCAN.siteId`, `INCIDENT_LOG.siteId`) adatbázis- és `Prisma` sémaszinten **`onDelete: Cascade`** szabállyal rendelkezik. Ennek eredményeként:
+* Ha egy felhasználó vagy adminisztrátor töröl egy `MONITORED_SITE` rekordot (`DELETE /api/sites/:id` vagy `DELETE /api/admin/sites/:id`), a `MySQL` motor automatikusan és atomi módon eltávolítja az összes hozzá tartozó `SECURITY_SCAN` és `INCIDENT_LOG` sort is.
+* Nem maradhatnak árva rekordok, így az `NFK-06` adatkonzisztencia-követelmény adatbázis-szinten garantált.
+
+---
+
+## 9. Implementációs terv
+
+### 9.1. Alkalmazás-szerkezet és fő komponensek
+
+A projekt monorepo-jellegű mappaszerkezetben különíti el a kliensoldalt, a szerveroldalt, a dokumentációt és a CI-konfigurációt:
+
+```text
+SecAudit/
+├── .github/workflows/ci.yml      # GitHub Actions CI pipeline (Jest + coverage)
+├── docker-compose.yml            # Frontend, Backend és MySQL 8.0 konténerek orchestrációja
+├── docs/                         # Kövspec, Funcspec, Rendszerterv, Tesztjegyzőkönyv, Átadási dok.
+├── backend/
+│   ├── prisma/schema.prisma      # Adatbázis séma és kaszkádolt relációk
+│   ├── src/
+│   │   ├── middleware/           # JWT hitelesítés és ADMIN szerepkör-ellenőrzés
+│   │   ├── routes/               # REST végpontok (/auth, /sites, /incidents, /admin)
+│   │   ├── controllers/          # Üzleti műveletek, passzív scanner és incidenskezelés
+│   │   └── utils/
+│   │       ├── securityScorer.js # Determinisztikus 0–100 pontos értékelő algoritmus
+│   │       └── urlValidator.js   # SSRF-védelem (protokoll, localhost, IPv4/IPv6 szűrés)
+│   └── tests/                    # Jest unit tesztek (securityScorer.test.js, urlValidator.test.js)
+└── frontend/
+    └── src/
+        ├── pages/                # Login, Register, Dashboard, SiteHistory, AdminDashboard
+        ├── components/           # Navigációs sáv, osztályzat-jelvények, védett útvonalak
+        └── services/             # Axios API kliens JWT interceptorral
+```
+
+### 9.2. A biztonsági pontozó algoritmus (`securityScorer.js`)
+
+A pontozó modul egy tiszta, mellékhatásmentes függvény (`calculateSecurityScore(scanInput)`), amely **100 pontról** indul, és a hiányosságok alapján von le pontokat:
+
+* **Nem elérhető oldal (`statusCode === 0` vagy `statusCode >= 500`):** Azonnali `0` pont, érdemjegy: `F` (további levonás nem szükséges).
+* **HTTPS hiánya (`!hasHttps`):** `-40` pont.
+* **Content-Security-Policy hiánya (`!hasCsp`):** `-20` pont.
+* **Strict-Transport-Security hiánya (`!hasHsts`):** `-15` pont.
+* **X-Frame-Options hiánya (`!hasXFrame`):** `-15` pont.
+* **Lassú válaszidő (`responseTimeMs > 1000`):** `-10` pont.
+* A pontszám alsó korlátja `0`, felső korlátja `100`.
+
+**Osztályzatok (`Grade`) ponthatárai:**
+
+| Pontszám tartomány | Osztályzat | Jelentés a felhasználói felületen |
+| :---: | :---: | :--- |
+| **90 – 100 pont** | `A` | Kiváló biztonsági beállítások és gyors elérhetőség |
+| **75 – 89 pont** | `B` | Jó állapot, egy-két javítható biztonsági fejléc |
+| **60 – 74 pont** | `C` | Közepes állapot, több fontos fejléc hiányzik |
+| **40 – 59 pont** | `D` | Gyenge védelem (pl. hiányzó HTTPS vagy legtöbb fejléc) |
+| **0 – 39 pont** | `F` | Kritikus állapot vagy elérhetetlen / 5xx hibás weboldal |
+
+### 9.3. Az SSRF- és URL-validáló modul (`urlValidator.js`)
+
+A `urlValidator.js` minden új weboldal rögzítésekor (`POST /api/sites`) és minden vizsgálat indításakor (`POST /api/sites/:id/scan`) lefut:
+
+1. **Szintaktikai és protokoll-ellenőrzés:** A bemenetnek szabványos URL-nek kell lennie; kizárólag a `http:` és `https:` sémák engedélyezettek (a `file:`, `ftp:`, `javascript:`, `gopher:` stb. tiltottak).
+2. **Hosztnév-szűrés:** Tiltja a `localhost`, `*.localhost` és egyéb helyi hurokcímeket.
+3. **IPv4 és IPv6 tartomány-szűrés (`isBlockedIp`):** Megakadályozza a privát, loopback, link-local, CGNAT és fenntartott tartományok elérését:
+   * **IPv4:** `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.168.0.0/16`, multicast/fenntartott tartományok.
+   * **IPv6:** `::1` (loopback), `::` (unspecified), `fc00::/7` (ULA), `fe80::/10` (link-local), `ff00::/8` (multicast), valamint az IPv4-mapped (`::ffff:...`) és NAT64 (`64:ff9b::/96`) formák.
+
+### 9.4. Prompt és Emberi Validációs Napló (HITL)
+
+A tervezés és a finomítás során az AI által generált javaslatokat a projekt vezető fejlesztője (Lénárt Gábor – Lead-Dev & QA) minden fázisban felülvizsgálta és szükség esetén módosította:
+
+* **1. Adatbázis-integritás (`v1.0` tervezés):**
+  * *AI-Planner (Gemini) eredeti tervezet:* Az adatmodell tervezetében a `SECURITY_SCAN` és `INCIDENT_LOG` tábláknál nem szerepelt a törlési viselkedés meghatározása.
+  * *Vezető Fejlesztő (Humán) korrekció:* A relációs integritás biztosítása érdekében tervezési előírásként rögzítve, hogy a `#4`-es feladatban készülő `Prisma` sémában minden idegen kulcshoz `onDelete: Cascade` szabályt kell alkalmazni, így egy weboldal törlésekor a hozzá tartozó mérések és incidensek is tisztán törlődnek.
+* **2. Dokumentáció és implementáció szinkronizálása (`v2.0` QA felülvizsgálat):**
+  * *Észlelés:* A `v2.0` dokumentációs átdolgozás során eltérés mutatkozott az elméleti erőforrásnevek (`/api/websites`, `Website`) és a tényleges backend implementáció (`/api/sites`, `/api/admin/overview`, `MONITORED_SITE`, `INCIDENT_LOG`, `Swagger UI /api-docs`), valamint a korábbi 6 és 8 karakteres jelszókövetelmény között.
+  * *Vezető Fejlesztő (Humán) korrekció:* A teljes dokumentáció egységesítve lett a 8 karakteres jelszóminimumra és a tényleges kódbázis REST végpontjaira, portjaira (`3000`, `5000`, `3306`) és adatbázis-tábláira, a `urlValidator.js` és `securityScorer.js` modulok tesztlefedettsége pedig `Jest` segítségével `93,12%`-ra emelkedett `GitHub Actions` CI ellenőrzés mellett.
