@@ -55,25 +55,25 @@ A projekt megvalósítása agilis, iteratív módszertannal (Kanban tábla, `Git
 
 A követelményspecifikációban és a funkcionális specifikációban meghatározott üzleti folyamatok a SecAudit rendszerben az alábbi kliens–szerver–adatbázis adatfolyamokra képeződnek le:
 
-* **Hitelesítési folyamat (`UC-01`):** A `React` kliens elküldi a regisztrációs vagy bejelentkezési adatokat a backend hitelesítő végpontjának => a backend ellenőrzi az e-mail formátumot és a legalább 8 karakteres jelszót => regisztrációnál `bcrypt` hash-sel rögzíti a felhasználót a `MySQL` adatbázisban, bejelentkezésnél `JWT` tokent állít ki a szerepkör (`USER` / `ADMIN`) megjelölésével.
-* **Weboldal-kezelési folyamat (`UC-06`):** A kliens `Authorization: Bearer <token>` fejléccel küldi a kérést => a hitelesítési middleware azonosítja a felhasználót => új weboldal felvételekor az `urlValidator.js` kiszűri a tiltott protokollokat és belső/privát IPv4/IPv6 címeket (`SSRF`-védelem) => a `Prisma ORM` elmenti vagy kaszkádoltan törli a rekordot.
-* **Biztonsági vizsgálati és incidensfolyamat (`UC-02`, `UC-03`, `UC-04`):** A felhasználó vizsgálatot indít => a backend újrafuttatja az URL-ellenőrzést, majd max. 5 mp-es időkorláttal HTTP/HTTPS kérést indít a célweboldalra => a `securityScorer.js` kiszámítja a 0–100 pontszámot és A–F osztályzatot => a mérés a `SecurityScan` táblába kerül => elérhetetlenség vagy 5xx válasz esetén automatikusan új `OPEN` rekord keletkezik az `Incident` táblában, amelyet a felhasználó később `RESOLVED` állapotba zárhat `resolvedAt` időbélyeggel.
-* **Adminisztrátori moderációs folyamat (`UC-05`):** A szerepkör-ellenőrző middleware kizárólag `ADMIN` jogosultsággal engedi tovább a kéréseket => a backend aggregált statisztikákat és teljes weboldallistát ad vissza => moderációs törléskor a weboldal az összes kapcsolódó `SecurityScan` és `Incident` rekorddal együtt törlődik.
+* **Hitelesítési folyamat (`UC-01`):** A `React` kliens (`Axios`) elküldi a regisztrációs vagy bejelentkezési adatokat a backend hitelesítő végpontjának => a backend ellenőrzi az e-mail formátumot és a legalább 8 karakteres jelszót => regisztrációnál `bcrypt` hash-sel rögzíti a felhasználót a `USER` táblában, bejelentkezésnél `JWT` tokent állít ki a szerepkör (`USER` / `ADMIN`) megjelölésével.
+* **Weboldal-kezelési folyamat (`UC-06`):** A kliens `Authorization: Bearer <token>` fejléccel küldi a kérést => a hitelesítési middleware azonosítja a felhasználót => új weboldal felvételekor az `urlValidator.js` kiszűri a tiltott protokollokat és belső/privát IPv4/IPv6 címeket (`SSRF`-védelem) => a `Prisma ORM` elmenti vagy kaszkádoltan törli a `MONITORED_SITE` rekordot.
+* **Biztonsági vizsgálati és incidensfolyamat (`UC-02`, `UC-03`, `UC-04`):** A felhasználó vizsgálatot indít => a backend újrafuttatja az URL-ellenőrzést, majd max. 5 mp-es időkorláttal HTTP/HTTPS kérést indít a célweboldalra => a `securityScorer.js` kiszámítja a 0–100 pontszámot és A–F osztályzatot => a mérés a `SECURITY_SCAN` táblába kerül => elérhetetlenség vagy 5xx válasz esetén automatikusan új rekord (`isResolved = false`) keletkezik az `INCIDENT_LOG` táblában, amelyet a felhasználó később megoldottnak (`isResolved = true`) jelölhet.
+* **Adminisztrátori moderációs folyamat (`UC-05`):** A szerepkör-ellenőrző middleware kizárólag `ADMIN` jogosultsággal engedi tovább a kéréseket => a backend aggregált statisztikákat és teljes weboldallistát ad vissza (`/api/admin/overview`) => moderációs törléskor (`/api/admin/sites/:id`) a `MONITORED_SITE` az összes kapcsolódó `SECURITY_SCAN` és `INCIDENT_LOG` rekorddal együtt törlődik.
 
 ```mermaid
 flowchart LR
-    Kliens["React 18 + Bootstrap 5<br/>(Böngésző)"]
-    API["Node.js + Express REST API<br/>(JWT + RBAC + SSRF + Scorer)"]
-    DB[("MySQL 8 + Prisma ORM<br/>(User, Website, Scan, Incident)")]
+    Kliens["React 18 (Vite) + Bootstrap 5<br/>(Böngésző – port 3000)"]
+    API["Node.js 20 + Express REST API<br/>(JWT + RBAC + SSRF + Scorer – port 5000)"]
+    DB[("MySQL 8.0 + Prisma ORM<br/>(USER, MONITORED_SITE, SECURITY_SCAN, INCIDENT_LOG)")]
     Cel["Külső célweboldal<br/>(Nyilvános HTTP/HTTPS)"]
 
-    Kliens -- "JSON / HTTPS + JWT" --> API
-    API -- "SQL / Prisma lekérdezések" --> DB
+    Kliens -- "JSON / Axios + Bearer JWT" --> API
+    API -- "SQL / Prisma lekérdezések (port 3306)" --> DB
     API -- "Passzív HTTP/HTTPS kérés (max. 5s)" --> Cel
     Cel -. "Státusz, válaszidő, fejlécek" .-> API
 ```
 
-**Az ábra szöveges magyarázata:** A felhasználói műveletek kizárólag a böngészőben futó `React` kliensen keresztül, `JWT` tokennel hitelesített REST API-hívások formájában jutnak el a `Node.js/Express` szerverhez. A szerver végzi az üzleti logikát, a jogosultság-ellenőrzést, az `SSRF`-szűrést és a biztonsági pontozást, a perzisztens adatokat a `Prisma ORM`-en keresztül a `MySQL` adatbázisban tárolja, míg a külső célweboldalak felé kizárólag passzív, időkorlátos HTTP/HTTPS lekérdezést indít.
+**Az ábra szöveges magyarázata:** A felhasználói műveletek kizárólag a böngészőben futó `React` kliensen keresztül, `Axios` alapú, `JWT` tokennel hitelesített REST API-hívások formájában jutnak el a `Node.js/Express` szerverhez. A szerver végzi az üzleti logikát, a jogosultság-ellenőrzést, az `SSRF`-szűrést és a biztonsági pontozást, a perzisztens adatokat a `Prisma ORM`-en keresztül a `MySQL 8.0` adatbázisban tárolja, míg a külső célweboldalak felé kizárólag passzív, időkorlátos HTTP/HTTPS lekérdezést indít.
 
 ---
 
@@ -84,20 +84,153 @@ flowchart LR
 | ID | Követelmény | Műszaki megvalósítási elemek |
 | :--- | :--- | :--- |
 | **KÖV-01** | Regisztráció és bejelentkezés | `POST /api/auth/register`, `POST /api/auth/login`, `bcrypt` jelszó-hash, min. 8 karakteres validáció, `JWT` munkamenet. |
-| **KÖV-02** | Saját weboldalak nyilvántartása | `GET/POST /api/websites`, `DELETE /api/websites/:id`, tulajdonosi jogosultság-ellenőrzés (`userId`), kaszkádolt törlés. |
+| **KÖV-02** | Saját weboldalak nyilvántartása | `GET /api/sites`, `POST /api/sites`, `DELETE /api/sites/:id`, tulajdonosi jogosultság-ellenőrzés (`userId`), kaszkádolt törlés. |
 | **KÖV-03** | URL-ellenőrzés és SSRF-védelem | `urlValidator.js` (`validateUrl`, `isBlockedIp`): protokoll-, `localhost`- és privát IPv4/IPv6 CIDR-tiltás felvételkor és vizsgálatkor. |
-| **KÖV-04** | Azonnali biztonsági és elérhetőségi vizsgálat | `POST /api/websites/:id/scan`, 5000 ms timeout, `HTTPS`/`HSTS`/`CSP`/`X-Frame-Options` kiértékelés, `securityScorer.js` (0–100 pont, A–F). |
-| **KÖV-05** | Automatikus incidensnyitás és feloldás | `Incident` tábla, automatikus `OPEN` rekord 0 vagy >= 500 státuszkódnál, lezárás `PATCH /api/incidents/:id/resolve` végponttal. |
-| **KÖV-06** | Vizsgálati előzmények megtekintése | `GET /api/websites/:id/scans` (és részletező végpont), időrendi (`createdAt DESC`) listázás a fejléc-státuszokkal együtt. |
-| **KÖV-07** | Admin műszerfal és moderáció | `requireAdmin` middleware, `GET /api/admin/stats`, `GET /api/admin/websites`, `DELETE /api/admin/websites/:id`. |
+| **KÖV-04** | Azonnali biztonsági és elérhetőségi vizsgálat | `POST /api/sites/:id/scan`, 5000 ms timeout, `HTTPS`/`HSTS`/`CSP`/`X-Frame-Options` kiértékelés, `securityScorer.js` (0–100 pont, A–F). |
+| **KÖV-05** | Automatikus incidensnyitás és feloldás | `INCIDENT_LOG` tábla (`severity`, `message`, `isResolved`), automatikus rekord 0 vagy >= 500 státuszkódnál, lezárás `PATCH /api/incidents/:id/resolve` végponttal. |
+| **KÖV-06** | Vizsgálati előzmények megtekintése | `GET /api/sites/:id/history`, a kiválasztott weboldal összes korábbi mérésének (`SECURITY_SCAN`) és incidensének (`INCIDENT_LOG`) lekérése. |
+| **KÖV-07** | Admin műszerfal és moderáció | `ADMIN` jogosultsági middleware, `GET /api/admin/overview` (globális statisztikák + összes weboldal), `DELETE /api/admin/sites/:id`. |
 
 ### 4.2. Nemfunkcionális követelmények és szabványok teljesülése (`v1.0`)
 
 | ID | Követelmény | Műszaki garancia és ellenőrzési mód |
 | :--- | :--- | :--- |
-| **NFK-01** | Válaszidő (≤ 2 s) és vizsgálati timeout (≤ 5 s) | Indexelt `MySQL` kulcsok, aszinkron `Express` kezelők, explicit 5000 ms-os `AbortController`/timeout a külső HTTP-lekérdezéseknél. |
+| **NFK-01** | Válaszidő (≤ 2 s) és vizsgálati timeout (≤ 5 s) | Indexelt `MySQL 8.0` kulcsok, aszinkron `Express` kezelők, explicit 5000 ms-os timeout a külső HTTP-lekérdezéseknél. |
 | **NFK-02** | Adatvédelem, jogosultság- és SSRF-védelem | `bcrypt` sózott hash (GDPR/Infotv.), `JWT` + `RBAC` middleware-ek, `urlValidator.js` egységtesztekkel igazolt 100%-os szűrése (Btk. 423. § és OWASP). |
-| **NFK-03** | Platformfüggetlenség | `Docker` konténerek (`node:20-alpine`, `mysql:8`, `nginx`/frontend), OS-független `docker-compose.yml`, W3C HTML5/CSS3 szabványos böngészős kliens. |
+| **NFK-03** | Platformfüggetlenség | `Docker` konténerek (`node:20`, `mysql:8.0`, frontend), OS-független `docker-compose.yml` (Oracle Cloud Always Free Ubuntu LTS VPS), W3C szabványos böngészős kliens. |
 | **NFK-04** | Magyar nyelvű, reszponzív felület | `Bootstrap 5` reszponzív rácsrendszer (1920px, 1366px, 375px), teljes magyar lokalizáció, szöveges + színkódolt osztályzatok (WCAG 2.1). |
 | **NFK-05** | Hibatűrés és ≥ 90% tesztlefedettség | Kivételkezelés (`try/catch`) külső hálózati hibáknál, `Jest` unit tesztek (43/43 PASS, 93,12% Stmts, 97,91% Lines) és `GitHub Actions` CI. |
-| **NFK-06** | Kaszkádolt adattörlés és adatkonzisztencia | `Prisma` relációkon beállított `onDelete: Cascade` szabály a `Website` → `SecurityScan` és `Website` → `Incident` kapcsolatokon. |
+| **NFK-06** | Kaszkádolt adattörlés és adatkonzisztencia | `Prisma` relációkon beállított `onDelete: Cascade` szabály a `MONITORED_SITE` → `SECURITY_SCAN` és `MONITORED_SITE` → `INCIDENT_LOG` kapcsolatokon. |
+
+---
+
+## 5. Funkcionális terv
+
+### 5.1. Rendszerszereplők és jogosultsági mátrix
+
+A rendszer három szerepkört kezel, amelyeket a backend `JWT` hitelesítési és `RBAC` szerepkör-ellenőrző middleware rétege minden védett API-hívásnál érvényesít:
+
+| Funkció / Modul | Vendég (nem hitelesített) | Regisztrált felhasználó (`USER`) | Adminisztrátor (`ADMIN`) |
+| :--- | :---: | :---: | :---: |
+| Regisztráció és bejelentkezés | Igen | — | — |
+| Saját weboldalak felvétele és listázása | Nem | Igen | Igen |
+| Azonnali biztonsági vizsgálat (Scan) indítása | Nem | Igen (saját) | Igen (saját) |
+| Vizsgálati előzmények és incidensek megtekintése | Nem | Igen (saját) | Igen (saját) |
+| Nyitott incidensek feloldása (`isResolved = true`) | Nem | Igen (saját) | Igen (saját) |
+| Saját weboldal törlése | Nem | Igen (saját) | Igen (saját) |
+| Admin műszerfal (globális statisztika és lista) | Nem | Nem | Igen |
+| Bármely weboldal moderációs törlése | Nem | Nem | Igen |
+
+### 5.2. Menühierarchia és képernyő-navigáció
+
+A `React 18` + `React Router v6` alapú egyoldalas alkalmazás (SPA) a bejelentkezési állapot és a szerepkör alapján szabályozza az elérhető nézeteket:
+
+* **Nyilvános nézetek (Vendég):**
+  * Bejelentkezés (`/login`)
+  * Regisztráció (`/register` – e-mail, név és minimum 8 karakteres jelszó)
+* **Védett felhasználói nézetek (`USER` és `ADMIN`):**
+  * Irányítópult / Dashboard – Saját monitorozott weboldalak (`MONITORED_SITE`) listája a legutóbbi scan eredménnyel, új weboldal felvétele űrlap, gyors vizsgálat indítása és törlés
+  * Weboldal előzmények és incidensek – Kiválasztott weboldal korábbi vizsgálati naplója (`SECURITY_SCAN`), biztonsági fejlécek részletezése (`HTTPS`, `HSTS`, `CSP`, `X-Frame-Options`), valamint a kapcsolódó incidensek (`INCIDENT_LOG`) listázása és feloldása
+* **Kiemelt adminisztrátori nézet (`ADMIN`):**
+  * Admin műszerfal – Rendszerszintű összesítő mutatók és az összes rögzített weboldal moderációs táblázata
+* **Állandó navigációs sáv (bejelentkezve):** Irányítópult hivatkozás, Admin hivatkozás (csak `ADMIN` szerepkörnél), aktuális felhasználó megjelenítése és Kijelentkezés gomb (a tárolt `JWT` token törlése és visszairányítás a bejelentkezésre).
+
+---
+
+## 6. Fizikai környezet
+
+### 6.1. Szerveroldali futtatókörnyezet és konténerizáció
+
+A SecAudit háromrétegű, konténerizált architektúrája `Docker` és `Docker Compose` segítségével futtatható platformfüggetlenül, élesítésként **Oracle Cloud Always Free Ubuntu LTS VPS** szerveren, illetve fejlesztéskor helyi gépen:
+
+| Konténer / Szolgáltatás | Technológia | Feladat | Port |
+| :--- | :--- | :--- | :---: |
+| **Frontend** | `React 18` (`Vite`), `React Router v6`, `Bootstrap 5`, `Axios` | Reszponzív magyar nyelvű SPA felület kiszolgálása | `3000` |
+| **Backend** | `Node.js 20 LTS`, `Express.js`, `Prisma ORM`, `JWT`, `Bcrypt`, `Swagger UI` | REST API, hitelesítés, `SSRF`-védelem, biztonsági scanner, `/api-docs` | `5000` |
+| **Adatbázis** | `MySQL 8.0` | Perzisztens relációs adattárolás dedikált Docker volume-on | `3306` |
+
+* **Minimális szerverigény:** 1 vCPU, 1 GB RAM, 10 GB tárhely, Linux operációs rendszer (Ubuntu LTS), `Docker Engine` és `Docker Compose`.
+* **Konfigurációkezelés (`.env`):** Az érzékeny beállítások (`DATABASE_URL`, `JWT_SECRET`, MySQL hitelesítő adatok) környezeti változókból töltődnek be, nem kerülnek be a Git repóba.
+
+### 6.2. Kliensoldali követelmények
+
+* Bármely modern, HTML5/CSS3 és ES6+ JavaScript szabványt támogató böngésző (Chrome, Firefox, Edge, Safari).
+* Telepítést nem igényel; reszponzív elrendezéssel működik asztali (`1920×1080`), laptop (`1366×768`) és mobil (`375 px`) képernyőméreteken.
+
+### 6.3. Fejlesztői és minőségbiztosítási eszközök
+
+* **Fejlesztés:** Visual Studio Code, Node.js 20 LTS, npm, Docker / Docker Compose.
+* **API dokumentáció:** Interaktív **Swagger UI** a backend `/api-docs` végpontján.
+* **Verziókezelés és agilis menedzsment:** Git, GitHub (Issues, GitHub Projects Kanban, Milestones, Pull Requests).
+* **Automatizált tesztelés és CI:** `Jest` (unit tesztek és coverage jelentés), `GitHub Actions` (automatikus CI workflow minden `main` push és PR esetén).
+
+---
+
+## 7. Architekturális terv
+
+### 7.1. Rendszerarchitektúra és rétegek
+
+A SecAudit háromrétegű, konténerizált mikro-architektúrára épül:
+
+1. **Prezentációs réteg (Frontend – port `3000`):** `React 18` (`Vite`) SPA alkalmazás `React Router v6` útválasztással, `Bootstrap 5` reszponzív felülettel és `Axios` HTTP-klienssel. Kezeli a felhasználói munkamenetet (`JWT`), az űrlapvalidációt és a hibajelzések magyar nyelvű megjelenítését.
+2. **Alkalmazási / üzleti logikai réteg (Backend – port `5000`):** `Node.js 20 LTS` + `Express.js` REST API, interaktív `Swagger UI` (`/api-docs`) dokumentációval:
+   * **Middleware réteg:** `CORS`, `JSON` body parser, `JWT` token-ellenőrzés (`USER` és `ADMIN` szerepkör-védelem).
+   * **Útválasztók és kontrollerek:** Hitelesítés (`/api/auth`), weboldal-kezelés és vizsgálat (`/api/sites`), incidensfeloldás (`/api/incidents`), adminisztráció (`/api/admin`).
+   * **Üzleti segédmodulok (`src/utils`):** Passzív biztonsági pontozó (`securityScorer.js`) és `SSRF` URL/IP-szűrő (`urlValidator.js`).
+3. **Adatelérési és perzisztencia réteg (Adatbázis – port `3306`):** `Prisma ORM` által kezelt `MySQL 8.0` relációs adatbázis, `onDelete: Cascade` relációs integritási szabályokkal.
+
+```mermaid
+flowchart TB
+    subgraph Client ["Prezentációs réteg (Böngésző – port 3000)"]
+        UI["React 18 (Vite) + React Router v6<br/>Bootstrap 5 + Axios"]
+    end
+
+    subgraph Backend ["Alkalmazási réteg (Node.js 20 + Express – port 5000)"]
+        MW["Middleware réteg<br/>(CORS, JSON, JWT Auth, RBAC)"]
+        Routes["REST API Végpontok<br/>(/api/auth, /api/sites, /api/incidents, /api/admin)"]
+        Swagger["Swagger UI<br/>(/api-docs)"]
+        Utils["Üzleti segédmodulok<br/>(urlValidator.js | securityScorer.js)"]
+        Prisma["Prisma Client ORM"]
+    end
+
+    subgraph Persistence ["Adatréteg (port 3306)"]
+        MySQL[("MySQL 8.0<br/>USER | MONITORED_SITE<br/>SECURITY_SCAN | INCIDENT_LOG")]
+    end
+
+    subgraph External ["Külső hálózat"]
+        Target["Nyilvános célweboldalak<br/>(HTTP / HTTPS)"]
+    end
+
+    UI -- "JSON + Bearer JWT (Axios)" --> MW
+    MW --> Routes
+    Routes --> Utils
+    Routes --> Prisma
+    Routes -. "OpenAPI leírás" .- Swagger
+    Prisma -- "SQL (port 3306)" --> MySQL
+    Routes -- "Passzív HTTP/HTTPS lekérdezés (timeout: 5s)" --> Target
+```
+
+**Az ábra szöveges magyarázata:** A `React 18` kliens `Axios` segítségével, `Bearer JWT` fejléccel ellátott `JSON` kéréseket küld az `Express` REST API-nak. A middleware réteg érvényesíti a tokent és a szerepkört (`USER` vagy `ADMIN`), majd a végpontok a `urlValidator.js` (SSRF-védelem) és `securityScorer.js` (pontozás) modulok bevonásával hajtják végre az üzleti logikát. Az adatbázis-műveletek a `Prisma ORM`-en keresztül a `MySQL 8.0` konténer felé futnak, a fejlesztői és tesztelői API-kipróbálást pedig a `/api-docs` címen elérhető `Swagger UI` támogatja.
+
+### 7.2. REST API végpontok specifikációja
+
+| Metódus | Útvonal | Védelem | Leírás |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/auth/register` | Publikus | Új felhasználó regisztrációja (e-mail, név, min. 8 karakteres jelszó `bcrypt` hash-sel). |
+| `POST` | `/api/auth/login` | Publikus | Bejelentkezés, sikeres azonosítás esetén `JWT` token visszaadása. |
+| `GET` | `/api/sites` | JWT (`USER`) | Bejelentkezett felhasználó saját weboldalainak listázása a legutóbbi scan eredménnyel. |
+| `POST` | `/api/sites` | JWT (`USER`) | Új monitorozott weboldal felvétele (`urlValidator.js` SSRF és URL validációval). |
+| `DELETE` | `/api/sites/:id` | JWT (`USER`) | Saját monitorozott weboldal és kapcsolódó rekordjainak kaszkádolt törlése. |
+| `POST` | `/api/sites/:id/scan` | JWT (`USER`) | Azonnali biztonsági és uptime ellenőrzés futtatása (5s timeout), pontozás (`A–F`), hiba esetén incidensnyitás. |
+| `GET` | `/api/sites/:id/history` | JWT (`USER`) | Egy adott saját weboldal összes korábbi mérésének (`SECURITY_SCAN`) és incidensének (`INCIDENT_LOG`) lekérése. |
+| `PATCH` | `/api/incidents/:id/resolve` | JWT (`USER`) | Egy incidens „Megoldva” (`isResolved = true`) állapotba helyezése. |
+| `GET` | `/api/admin/overview` | JWT (`ADMIN`) | Globális statisztikák és az összes rögzített weboldal listája. |
+| `DELETE` | `/api/admin/sites/:id` | JWT (`ADMIN`) | Bármely weboldal adminisztrátori törlése (moderáció, kaszkádolt törléssel). |
+| `GET` | `/api-docs` | Publikus | Interaktív OpenAPI / Swagger UI felület a végpontok dokumentálásához és teszteléséhez. |
+
+### 7.3. Biztonsági architektúra és hibakezelési stratégia
+
+* **Hitelesítés és jelszókezelés:** A jelszavak sózott `bcrypt` hash-ként kerülnek a `USER` táblába. A belépéskor kiállított `JWT` token hordozza a felhasználó azonosítóját és szerepkörét (`USER` / `ADMIN`).
+* **Tulajdonosi és szerepkör-ellenőrzés (IDOR-védelem):** Minden `/api/sites/:id...` és `/api/incidents/:id/resolve` végpont ellenőrzi, hogy az erőforrás a bejelentkezett felhasználóhoz tartozik-e; a `/api/admin/*` útvonalak kizárólag `ADMIN` szerepkörrel érhetők el (`403 Forbidden` sima felhasználó esetén).
+* **Többszintű SSRF-védelem (`urlValidator.js`):** Kizárólag publikus `http://` és `https://` címek engedélyezettek; blokkolja a `localhost` hosztneveket, a privát/belső/link-local/multicast IPv4 (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `100.64.0.0/10`) és IPv6 (`::1`, `fc00::/7`, `fe80::/10`, `::ffff:...`, `64:ff9b::/96`) tartományokat.
+* **Hibakezelés és hibatűrés:** Szabványos HTTP hibakódok (`400`, `401`, `403`, `404`, `409`, `500`) magyar nyelvű JSON válaszokkal. Külső céloldal elérhetetlensége, DNS-hibája vagy 5000 ms feletti időtúllépése esetén a rendszer elkapja a kivételt, `0` pontos (`F`) mérést rögzít, és automatikusan nyitott (`isResolved = false`) rekordot ment az `INCIDENT_LOG` táblába.
