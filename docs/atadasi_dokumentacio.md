@@ -79,3 +79,105 @@ A SecAudit használatához kizárólag egy modern böngésző (Google Chrome, Mo
 | **Tiltott / nem engedélyezett URL** | Helyi (`localhost`), privát IP-cím vagy nem `http://`/`https://` cím megadása. | Adj meg érvényes, nyilvánosan elérhető `http://` vagy `https://` címet. |
 | **0 pont / F osztályzat és új incidens** | A célweboldal nem érhető el, 5 mp-en belül nem válaszolt, vagy 5xx szerverhibát adott. | Ellenőrizd a célweboldal szerverét, majd a hiba elhárítása után futtass új vizsgálatot és zárd le az incidenst. |
 | **Hozzáférés megtagadva (`/admin`)** | A fiók `USER` szerepkörrel rendelkezik, nem `ADMIN`. | Az adminisztrátori felület csak `ADMIN` jogosultságú fiókkal érhető el. |
+---
+
+## 4. Üzemeltetői és telepítési kézikönyv
+
+### 4.1. Infrastruktúra-igény és előfeltételek
+* **Operációs rendszer:** Ubuntu 22.04 / 24.04 LTS (pl. Oracle Cloud Always Free VPS) vagy bármely `Docker`-kompatibilis Linux / macOS / Windows WSL2 rendszer.
+* **Minimális erőforrás:** 1 vCPU, 1 GB RAM, 10 GB szabad lemezterület.
+* **Előtelepített eszközök:** `Git`, `Docker Engine` (24+), `Docker Compose` v2 (`docker compose`).
+* **Használt portok:** `3000` (Frontend), `5000` (Backend REST API és Swagger UI), `3306` (MySQL 8.0 – kizárólag belső Docker hálózaton ajánlott).
+
+### 4.2. Telepítés és indítás lépésről lépésre
+
+1. **Forráskód klónozása:**
+   ```bash
+   git clone [https://github.com/gaborlenart83/secaudit-monitoring-portal.git](https://github.com/gaborlenart83/secaudit-monitoring-portal.git)
+   cd secaudit-monitoring-portal
+   ```
+
+2. **Környezeti változók beállítása (`.env`):**  
+   A minta konfiguráció (`.env.example`) alapján hozd létre a `.env` fájlt erős jelszavakkal és egyedi `JWT_SECRET` kulccsal (a `.env` fájl a `.gitignore` miatt nem kerül verziókezelésbe):
+   ```env
+   MYSQL_ROOT_PASSWORD=<eros_root_jelszo>
+   MYSQL_DATABASE=secaudit
+   MYSQL_USER=secaudit_user
+   MYSQL_PASSWORD=<eros_db_jelszo>
+   DATABASE_URL="mysql://secaudit_user:<eros_db_jelszo>@db:3306/secaudit"
+   JWT_SECRET=<hosszu_veletlenszeru_titkos_kulcs>
+   PORT=5000
+   ```
+
+3. **Konténerek felépítése és indítása:**
+   ```bash
+   docker compose up -d --build
+   ```
+
+4. **Adatbázis-migrációk futtatása:**
+   ```bash
+   docker compose exec backend npx prisma migrate deploy
+   ```
+
+5. **Üzembe helyezés ellenőrzése (Smoke Test):**
+   * Konténerek állapota: `docker compose ps` (mindhárom szolgáltatás futó állapotban).
+   * Frontend: `http://<szerver-ip>:3000`
+   * Backend Swagger UI: `http://<szerver-ip>:5000/api-docs`
+   * Egységtesztek és lefedettség ellenőrzése:
+     ```bash
+     docker compose exec backend npm run test:coverage
+     ```
+
+### 4.3. Adminisztrátori szerepkör beállítása
+Az új fiókok biztonsági okból alapértelmezetten `USER` szerepkörrel jönnek létre. Az első rendszergazdai fiók regisztrációja után a szerepkör az adatbázisban állítható `ADMIN` értékre:
+```bash
+docker compose exec db mysql -u secaudit_user -p secaudit \
+  -e "UPDATE User SET role='ADMIN' WHERE email='admin@pelda.hu';"
+```
+*(A pontos táblanév a `schema.prisma` `@@map` beállításától függően `User` vagy `USER`; a változtatás után az adminisztrátornak újra be kell jelentkeznie az új `JWT` token igényléséhez.)*
+
+### 4.4. Napi üzemeltetés, naplók, mentés és visszaállítás
+
+* **Naplók megtekintése (hibakereséshez):**
+  ```bash
+  docker compose logs -f backend
+  docker compose logs -f frontend
+  docker compose logs -f db
+  ```
+* **Alkalmazás frissítése újabb `main` verzióra:**
+  ```bash
+  git pull origin main
+  docker compose up -d --build
+  docker compose exec backend npx prisma migrate deploy
+  ```
+* **Adatbázis biztonsági mentése (`mysqldump`):**
+  ```bash
+  docker compose exec db mysqldump -u secaudit_user -p secaudit > secaudit_backup_$(date +%F).sql
+  ```
+* **Adatbázis visszaállítása mentésből:**
+  ```bash
+  docker compose exec -T db mysql -u secaudit_user -p secaudit < secaudit_backup_YYYY-MM-DD.sql
+  ```
+* **Tűzfal és HTTPS ajánlás éles VPS-en:** A `3306`-os MySQL portot tűzfallal (`ufw` / OCI Security List) el kell zárni a nyilvános internet elől. Éles domain használata esetén javasolt `Nginx` reverse proxy és `Let's Encrypt` SSL/TLS tanúsítvány beállítása a `80`/`443` portokon.
+
+---
+
+## 5. Ismert korlátozások és `v2.0` továbbfejlesztési javaslatok
+
+Az `1.0`-s átadás hatókörének megfelelően a rendszer szándékosan az alábbi korlátozásokkal működik, amelyek a következő fejlesztési mérföldkőben bővíthetők:
+
+* **Kizárólag passzív vizsgálat:** Jogi és biztonsági okokból a rendszer nem végez port-szkennelést vagy aktív behatolásvizsgálatot.
+* **Manuális vizsgálatindítás (`KÖV-08` – `v2.0`):** Az időzített (cron) háttérvizsgálat és az incidensekről küldött e-mailes riasztás a `v2.0` funkciólistában szerepel.
+* **Weboldal-szerkesztés és szüneteltetés (`KÖV-09` – `v2.0`):** A meglévő `MONITORED_SITE.isActive` adatbázis-mező már elő van készítve a későbbi felületi szüneteltető és szerkesztő funkcióhoz; addig módosításhoz a weboldal törölhető és újra felvehető.
+* **Felhasználók adminisztrátori kezelése (`KÖV-10` – `v2.0`):** Az admin felület jelenleg a globális statisztikákat és a weboldal-moderációt kezeli; a felhasználói fiókok listázása és felfüggesztése későbbi fejlesztési elem.
+
+---
+
+## 6. Átadás-átvételi záradék
+
+A fejlesztői csapat igazolja, hogy a **SecAudit** rendszer forráskódja, konténerizált telepítő környezete, automatizált `Jest` egységteszt-készlete (`43/43 PASS`, `93,12%` lefedettség), `GitHub Actions` CI munkafolyamata és teljes RFT/AFP szabványú dokumentációs csomagja (`Kövspec`, `Funcspec`, `Rendszerterv`, `Tesztjegyzőkönyv`, `Átadási dokumentáció`) maradéktalanul elkészült és a `main` ágon elérhető.
+
+| Szerepkör | Név | Dátum | Státusz |
+| :--- | :--- | :--- | :--- |
+| **Átadó (Vezető fejlesztő & QA)** | Lénárt Gábor | 2026. december | Ellenőrizve / Átadva |
+| **Átvevő (Megrendelő / Oktató)** | ........................................ | 2026. .............. | Átvételre vár |
