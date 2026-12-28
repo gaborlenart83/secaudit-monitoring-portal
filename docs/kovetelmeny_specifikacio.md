@@ -148,6 +148,46 @@ flowchart TD
 
 ---
 
+## 7. Követelménylista
+
+### 7.1. Rendszerszerepkörök
+
+A rendszer három, egymástól egyértelműen elkülönített szerepkört kezel:
+
+* **Vendég (nem hitelesített látogató):** Belépés nélkül kizárólag a bejelentkezési és a regisztrációs felületet érheti el; a védett adatokhoz és vizsgálati funkciókhoz nincs hozzáférése.
+* **Regisztrált felhasználó (Üzemeltető):** Bejelentkezés után saját fiókjában weboldalakat vehet fel és törölhet, azonnali biztonsági és elérhetőségi vizsgálatot indíthat, megtekintheti saját oldalai vizsgálati előzményeit, valamint megoldottnak jelölheti a hozzá tartozó nyitott incidenseket. Más felhasználók adataihoz és az adminisztrátori felülethez nem fér hozzá.
+* **Adminisztrátor:** Rendelkezik a regisztrált felhasználók összes jogosultságával, emellett hozzáfér az adminisztrátori műszerfalhoz, ahol megtekintheti a rendszerszintű statisztikákat, láthatja a rendszerben rögzített összes weboldalt, és moderációs céllal törölheti a szabálytalan vagy inaktív oldalakat.
+
+### 7.2. Funkcionális követelmények
+
+Az alábbi táblázat a rendszer funkcionális követelményeit sorolja fel modulonként és verziószám szerint elkülönítve (`1.0`: jelenlegi átadás kötelező elemei; `2.0`: későbbi fejlesztési / vágyálom funkciók).
+
+| Modul | ID | Név | V. | Kifejtés |
+| :--- | :--- | :--- | :---: | :--- |
+| Hitelesítés | **KÖV-01** | Felhasználói regisztráció és bejelentkezés | 1.0 | A vendég érvényes e-mail címmel és legalább 8 karakteres jelszóval új felhasználói fiókot regisztrálhat, majd e-mail címmel és jelszóval bejelentkezhet. Hibás adatok vagy túl rövid jelszó esetén a rendszer érthető magyar nyelvű hibaüzenetet ad, és megakadályozza a hozzáférést. |
+| Weboldal-kezelés | **KÖV-02** | Saját weboldalak nyilvántartása (felvétel, listázás, törlés) | 1.0 | A bejelentkezett felhasználó felvehet új felügyelendő weboldalt (megnevezés és nyilvános HTTP/HTTPS URL), megtekintheti saját weboldalainak listáját a legutóbbi állapottal együtt, valamint törölheti saját oldalait (a hozzájuk tartozó összes előzménnyel és incidenssel együtt). |
+| Biztonság / Scanner | **KÖV-03** | URL-ellenőrzés és belső hálózati címek tiltása (SSRF-védelem) | 1.0 | A rendszer csak szabványos, nyilvános `http://` és `https://` címeket fogadhat el. Minden helyi, belső vagy privát hálózati címet (`localhost`, belső IPv4/IPv6 tartományok, nem engedélyezett protokollok) kötelezően el kell utasítania mind felvételkor, mind vizsgálat indításakor. |
+| Biztonság / Scanner | **KÖV-04** | Azonnali biztonsági és elérhetőségi vizsgálat (Scan) és értékelés | 1.0 | A felhasználó egy kattintással azonnali vizsgálatot indíthat saját weboldalára. A rendszer passzívan lekérdezi a célweboldalt, rögzíti a HTTP státuszkódot, a válaszidőt (ms), a HTTPS meglétét, valamint a fő biztonsági fejlécek (`HSTS`, `CSP`, `X-Frame-Options`) meglétét, majd ezekből kiszámítja a 0–100 pontos biztonsági értéket és az A–F osztályzatot. |
+| Incidenskezelés | **KÖV-05** | Automatikus incidensgenerálás és incidensfeloldás | 1.0 | Ha egy vizsgálat során a célweboldal nem elérhető vagy 5xx szerverhibát ad vissza, a rendszer automatikusan nyitott hibaeseményt (incidenst) hoz létre időbélyeggel. A felhasználó a hiba elhárítása után a felületen megoldottnak jelölheti az incidenst, amelynek lezárási időpontját a rendszer rögzíti. |
+| Monitoring | **KÖV-06** | Vizsgálati előzmények megtekintése | 1.0 | A felhasználó minden saját weboldalához időrendi listában visszanézheti a korábbi vizsgálatok eredményeit (időpont, státuszkód, válaszidő, pontszám, osztályzat és az egyes biztonsági fejlécek állapota). |
+| Adminisztráció | **KÖV-07** | Adminisztrátori műszerfal és weboldal-moderáció | 1.0 | Az adminisztrátor külön felületen áttekintheti a rendszer összesített mutatóit (felhasználók, felügyelt weboldalak, futtatott vizsgálatok, nyitott incidensek száma), listázhatja az összes felhasználó által felvett weboldalt, és törölheti a szabálytalan vagy felesleges bejegyzéseket. Sima felhasználók számára ez a felület tiltott. |
+| Monitoring | **KÖV-08** | Ütemezett háttérvizsgálat és e-mail értesítés | 2.0 | A rendszer felhasználói beavatkozás nélkül, beállítható időközönként (pl. 5–15 percenként) automatikusan ellenőrzi a felvett weboldalakat, és új incidens keletkezésekor e-mailben értesíti az oldal tulajdonosát. |
+| Weboldal-kezelés | **KÖV-09** | Weboldal adatainak szerkesztése és felügyelet szüneteltetése | 2.0 | A felhasználó módosíthatja a már felvett weboldalak nevét vagy URL-jét, valamint átmenetileg inaktívra állíthatja a felügyeletet (pl. tervezett karbantartás idejére) a korábbi adatok törlése nélkül. |
+| Adminisztráció | **KÖV-10** | Felhasználói fiókok adminisztrációja | 2.0 | Az adminisztrátor külön listában megtekintheti a regisztrált felhasználókat, módosíthatja szerepkörüket, illetve indokolt esetben felfüggesztheti a hozzáférésüket. |
+
+### 7.3. Nemfunkcionális követelmények
+
+| Modul | ID | Név | V. | Kifejtés |
+| :--- | :--- | :--- | :---: | :--- |
+| Teljesítmény | **NFK-01** | Válaszidő és vizsgálati időtúllépés | 1.0 | A felhasználói felület és a belső adatlekérdezések normál hálózati körülmények között legfeljebb 2 másodpercen belül válaszolnak. A külső célweboldalak ellenőrzése legfeljebb 5 másodperces időtúllépéssel (timeout) fut, így egy nem válaszoló szerver nem blokkolja a rendszert. |
+| Biztonság | **NFK-02** | Adatvédelem, hozzáférés- és SSRF-védelem | 1.0 | A felhasználói jelszavak legalább 8 karakteresek és kizárólag visszafejthetetlen formában tárolhatók. Hitelesítés nélküli vagy szerepkörön kívüli kérések 100%-át el kell utasítani. A belső/privát IPv4 és IPv6 címekre, valamint tiltott protokollokra irányuló vizsgálati próbálkozások 100%-át blokkolni kell. |
+| Hordozhatóság | **NFK-03** | Platformfüggetlenség és könnyű üzemeltetés | 1.0 | A rendszer nem függhet kereskedelmi operációs rendszertől (nem lehet kizárólag Microsoft Windows környezethez kötött). Linux alapú szerverkörnyezetben konténerizáltan, reprodukálható módon telepíthetőnek kell lennie, kliensoldalon pedig szabványos modern böngészőkből (pl. Chrome/Edge, Firefox) telepítés nélkül használható. |
+| Használhatóság | **NFK-04** | Magyar nyelvű, reszponzív felhasználói felület | 1.0 | A kezelőfelület teljesen magyar nyelvű, átlátható, és automatikusan alkalmazkodik asztali (1920×1080), laptop (1366×768) és mobil (375 px szélesség) kijelzőméretekhez vízszintes görgetés nélkül. Minden felhasználói műveletről egyértelmű, szöveges visszajelzést ad. |
+| Megbízhatóság | **NFK-05** | Hibatűrés és automatizált tesztelhetőség | 1.0 | Egy célweboldal hibás válasza, lejárt tanúsítványa vagy elérhetetlensége nem okozhatja az alkalmazás leállását. A kritikus üzleti logika (biztonsági pontozás és URL-ellenőrzés) legalább 90%-os automatizált egységteszt-lefedettséggel és automatikus integrációs ellenőrzéssel rendelkezik. |
+| Adatintegritás | **NFK-06** | Kaszkádolt adattörlés és adatkonzisztencia | 1.0 | Egy felügyelt weboldal törlésekor a rendszer automatikusan és maradéktalanul eltávolítja a hozzá tartozó összes korábbi vizsgálati rekordot és incidenst is, megelőzve az árva vagy inkonzisztens adatok felhalmozódását. |
+
+---
+
 ## 8. Irányított és szabad szöveges riportok szövege
 
 A követelmények pontos feltárása érdekében kétlépcsős egyeztetés történt a megrendelő képviselőjével: először kötetlen, szabad riportban hangzottak el az alapigények, majd irányított kérdőívvel számszerűsítettük a nemfunkcionális elvárásokat és a verzióhatárokat.
