@@ -1,111 +1,50 @@
-# Rendszerterv (Technikai Architektúra) – SecAudit
+# Rendszerterv – SecAudit Weboldal-biztonsági és Uptime Monitoring Portál
 
-| Dokumentum tulajdonság | Érték |
+**Verzió:** 2.0.0  
+**Készítette:** Fejlesztői és rendszerszervezői csapat  
+**Dátum:** 2026. december  
+
+---
+
+## 1. A rendszer célja
+
+A **SecAudit** rendszer célja egy könnyen üzemeltethető, platformfüggetlen, háromrétegű webes alkalmazás műszaki megvalósítása, amely kiváltja a megrendelő kézi, táblázatos weboldal-nyilvántartását és manuális biztonsági ellenőrzéseit.
+
+A megvalósítás központi műszaki célkitűzései az **1.0-s kiadásban**:
+* **Konténerizált, platformfüggetlen architektúra:** A kliensoldal (`React 18` + `Bootstrap 5`), a szerveroldali REST API (`Node.js` + `Express`) és a relációs adatbázis (`MySQL 8` + `Prisma ORM`) `Docker Compose` segítségével Linux alapú szerverkörnyezetben (Oracle Cloud Infrastructure VPS) és helyi fejlesztői gépeken egyaránt reprodukálható módon futtatható.
+* **Passzív biztonsági és elérhetőségi vizsgáló motor:** A backend szerveroldali HTTP/HTTPS kéréssel (legfeljebb 5 másodperces időkorláttal) méri a célweboldal elérhetőségét, válaszidejét és biztonsági fejléceit (`HTTPS`, `HSTS`, `CSP`, `X-Frame-Options`), majd determinisztikus pontozó modullal (`securityScorer.js`) 0–100 pontos értékelést és A–F osztályzatot állít elő.
+* **Szigorú védelmi mechanizmusok:** `bcrypt` jelszó-hashelés, `JWT` (JSON Web Token) alapú állapotmentes hitelesítés, szerepkör- és tulajdonos-alapú jogosultság-ellenőrzés (`RBAC`), valamint többszintű `SSRF`-szűrés (`urlValidator.js`) a helyi és privát IPv4/IPv6 címek tiltására.
+* **Automatizált minőségbiztosítás:** A kritikus üzleti logika (`securityScorer.js`, `urlValidator.js`) `Jest` egységtesztekkel (≥ 90% lefedettséggel) és minden Pull Requestnél automatikusan lefutó `GitHub Actions` CI munkafolyamattal biztosított.
+
+**Nem célok az 1.0-s kiadásban:** A rendszer nem végez aktív sérülékenység-vizsgálatot vagy port-szkennelést. Az időzített háttér-ellenőrzés és e-mail riasztás (`KÖV-08`), a weboldalak utólagos szerkesztése/szüneteltetése (`KÖV-09`), valamint a felhasználók adminisztrátori kezelése (`KÖV-10`) a későbbi `v2.0` fejlesztési iteráció részei.
+
+---
+
+## 2. Projektterv
+
+### 2.1. Projekt szerepkörök és felelősségek
+
+A projekt megvalósítása agilis, iteratív módszertannal (Kanban tábla, `GitHub Projects`, mérföldkövek és atomi Pull Requestek alkalmazásával) történik. A fejlesztés során ellátott szerepkörök és felelősségi körök az alábbiak:
+
+| Szerepkör | Felelősségi kör és fő feladatok |
 | :--- | :--- |
-| **Verzió** | 1.0.0 |
-| **Készítette (Draft)** | AI-Planner (Gemini) |
-| **Lektorálta és Jóváhagyta** | Lénárt Gábor – Vezető Fejlesztő (Lead-Dev & QA) |
-| **Státusz** | Elfogadva / Aláírva |
+| **Projektvezető / Scrum Master** | Ütemterv, mérföldkövek (`v1.0`, `v2.0`) és Kanban tábla karbantartása, Issue-k bontása, verziókezelési és Pull Request szabályok betartatása. |
+| **Rendszerszervező / Elemző** | Követelményspecifikáció, Funkcionális specifikáció és Rendszerterv elkészítése, az üzleti igények leképezése műszaki és adatbázis-tervekre. |
+| **Backend & Adatbázis fejlesztő** | `Node.js`/`Express` REST API, `Prisma` séma és `MySQL` migrációk, `JWT`/`bcrypt` hitelesítés, `securityScorer` és `urlValidator` (SSRF-védelem) implementálása. |
+| **Frontend fejlesztő** | `React 18` + `Bootstrap 5` reszponzív, magyar nyelvű felhasználói felület, állapotkezelés, űrlapvalidáció, irányítópult, részletező és admin nézet megvalósítása. |
+| **QA / Tesztelő és DevOps felelős** | `Jest` unit tesztek és lefedettségmérés, `GitHub Actions` CI pipeline üzemeltetése, `Docker Compose` konténerizáció, VPS telepítés és manuális tesztjegyzőkönyv készítése. |
 
----
+### 2.2. Projekt ütemterv és mérföldkövek
 
-## 1. Architektúra és Technológiai Stack
-A rendszer háromrétegű, konténerizált mikro-architektúrára épül:
-* **Frontend:** React 18 (Vite), React Router v6, Bootstrap 5, Axios. Port: `3000`.
-* **Backend:** Node.js 20 LTS, Express.js, Prisma ORM, JSON Web Token (JWT), Bcrypt, Swagger UI (`/api-docs`), Jest (Unit tesztek). Port: `5000`.
-* **Adatbázis:** MySQL 8.0 relációs adatbázis. Port: `3306`.
-* **Infrastruktúra:** Docker & Docker Compose, élesítés Oracle Cloud Always Free Ubuntu LTS VPS-en.
+| Mérföldkő / Fázis | Időszak | Fő elvégzett feladatok és kimenetek | Állapot |
+| :--- | :--- | :--- | :---: |
+| **1. Tervezés és alapozás (`v1.0`)** | 2026. november 1–2. hét | Igényfelmérés, repó és GitHub Projects Kanban beállítása, kezdeti Követelményspecifikáció, Funkcionális specifikáció és Rendszerterv elkészítése. | Kész |
+| **2. Backend és adatbázis fejlesztés (`v1.0`)** | 2026. november 2–3. hét | `MySQL` + `Prisma` séma (`User`, `Website`, `SecurityScan`, `Incident`), hitelesítés (`JWT`, `bcrypt`), weboldal CRUD, scanner motor, `SSRF`-szűrő, admin végpontok. | Kész |
+| **3. Frontend és konténerizáció (`v1.0`)** | 2026. november 3–4. hét | `React 18` + `Bootstrap 5` felületek elkészítése, `Docker Compose` összeállítás, éles/demó telepítés OCI VPS-re, kezdeti tesztelés. | Kész |
+| **4. Dokumentáció, CI és QA finomítás (`v2.0`)** | 2026. december – 2027. jan. 3. | `GitHub Actions` CI bevezetése, `Jest` lefedettség növelése 93,12%-ra (43 teszt), RFT-szabványú Kövspec, Funcspec, Rendszerterv, tesztjegyzőkönyv és átadási dokumentáció véglegesítése. | Folyamatban |
 
----
+### 2.3. Fejlesztési és verziókezelési munkafolyamat
 
-## 2. Adatbázis Terv (Mermaid ER-Diagram)
-
-```mermaid
-erDiagram
-    USER ||--o{ MONITORED_SITE : "owns"
-    MONITORED_SITE ||--o{ SECURITY_SCAN : "has_scans"
-    MONITORED_SITE ||--o{ INCIDENT_LOG : "triggers"
-
-    USER {
-        int id PK
-        string email UK
-        string password
-        string name
-        enum role "USER, ADMIN"
-        datetime createdAt
-    }
-
-    MONITORED_SITE {
-        int id PK
-        int userId FK
-        string name
-        string url
-        boolean isActive
-        datetime createdAt
-    }
-
-    SECURITY_SCAN {
-        int id PK
-        int siteId FK
-        int statusCode
-        int responseTimeMs
-        boolean hasHttps
-        boolean hasHsts
-        boolean hasCsp
-        boolean hasXFrame
-        int score
-        enum grade "A, B, C, D, F"
-        datetime scannedAt
-    }
-
-    INCIDENT_LOG {
-        int id PK
-        int siteId FK
-        enum severity "WARNING, CRITICAL"
-        string message
-        boolean isResolved
-        datetime createdAt
-    }
-```
-
----
-
-## 3. REST API Végpontok Specifikációja
-
-| Metódus | Útvonal | Védelem | Leírás |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/api/auth/register` | Publikus | Új felhasználó regisztrációja. |
-| `POST` | `/api/auth/login` | Publikus | Bejelentkezés, JWT token visszaadása. |
-| `GET` | `/api/sites` | JWT (`USER`) | Bejelentkezett felhasználó saját weboldalainak listázása a legutóbbi scan eredménnyel. |
-| `POST` | `/api/sites` | JWT (`USER`) | Új monitorozott weboldal felvétele (SSRF és URL validációval). |
-| `DELETE` | `/api/sites/:id` | JWT (`USER`) | Saját monitorozott weboldal törlése. |
-| `POST` | `/api/sites/:id/scan` | JWT (`USER`) | Azonnali biztonsági és uptime ellenőrzés futtatása az adott URL-re. |
-| `GET` | `/api/sites/:id/history` | JWT (`USER`) | Egy adott weboldal összes korábbi mérésének és incidenseinek lekérése. |
-| `PATCH` | `/api/incidents/:id/resolve` | JWT (`USER`) | Egy incidens „Megoldva” (`isResolved = true`) állapotba helyezése. |
-| `GET` | `/api/admin/overview` | JWT (`ADMIN`) | Globális statisztikák és az összes rögzített weboldal listája. |
-| `DELETE` | `/api/admin/sites/:id` | JWT (`ADMIN`) | Bármely weboldal adminisztrátori törlése (moderáció). |
-
----
-
-## 4. A Biztonsági Pontozó Algoritmus (`securityScorer.js`)
-
-A pontozó modul egy tiszta függvény (`calculateSecurityScore(scanInput)`), amely 100 pontról indul, és a hiányosságok alapján von le pontokat:
-* **Nem elérhető oldal (`statusCode === 0` vagy `statusCode >= 500`):** Azonnali 0 pont, érdemjegy: `F`.
-* **HTTPS hiánya (`!hasHttps`):** -40 pont.
-* **Content-Security-Policy hiánya (`!hasCsp`):** -20 pont.
-* **Strict-Transport-Security hiánya (`!hasHsts`):** -15 pont.
-* **X-Frame-Options hiánya (`!hasXFrame`):** -15 pont.
-* **Lassú válaszidő (`responseTimeMs > 1000`):** -10 pont.
-
-**Osztályzatok (Grade) ponthatárai:**
-* **90 – 100 pont:** `A`
-* **75 – 89 pont:** `B`
-* **60 – 74 pont:** `C`
-* **40 – 59 pont:** `D`
-* **0 – 39 pont:** `F`
-
----
-
-## 5. Prompt és Emberi Validációs Napló (HITL)
-* **AI-Planner (Gemini) eredeti tervezet:** Az adatmodell tervezetében a `SecurityScan` és `IncidentLog` tábláknál nem szerepelt a törlési viselkedés meghatározása.
-* **Vezető Fejlesztő (Humán) korrekció:** A relációs integritás biztosítása érdekében tervezési előírásként rögzítve, hogy a #4-es feladatban készülő Prisma sémában minden idegen kulcshoz `onDelete: Cascade` szabályt kell alkalmazni, így egy weboldal törlésekor a hozzá tartozó mérések és incidensek is tisztán törlődnek.
+* **Branch-stratégia:** A `main` ág mindig stabil, működő állapotot tartalmaz. Minden új funkció, javítás vagy dokumentációs egység külön dedikált munkaágon készül (`1 Issue = 1 Branch = 1 Pull Request`).
+* **Atomi commitok:** Minden commit egyetlen logikai változtatást foglal össze, `Conventional Commits` konvencióval (pl. `feat(...)`, `fix(...)`, `test(...)`, `ci:`, `docs(...)`).
+* **Automatizált ellenőrzés (CI):** Minden Pull Request megnyitásakor és frissítésekor automatikusan lefut a `GitHub Actions` munkafolyamat (`npm run test:coverage`); kód vagy dokumentáció csak zöld ellenőrzés után kerülhet beolvasztásra (`Merge`) a `main` ágba.
