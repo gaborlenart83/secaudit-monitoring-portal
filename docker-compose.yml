@@ -29,14 +29,15 @@ services:
     depends_on:
       db:
         condition: service_healthy
+        
 
-  frontend:
+frontend:
     build:
       context: ./frontend
-    environment:
-      VITE_API_URL: ${VITE_API_URL:-http://localhost:5000/api}
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:5000/api}
     ports:
-      - "3000:5173"
+      - "3000:80"
     depends_on:
       - backend
 
