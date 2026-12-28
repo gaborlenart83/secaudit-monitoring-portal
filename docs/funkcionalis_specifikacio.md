@@ -90,6 +90,55 @@ Az alábbi követelménylista a követelményspecifikációból átemelt, az **1
 
 ---
 
+## 6. Használati esetek
+
+### 6.1. Szerepkörök (Aktorok)
+
+A rendszer három, egymástól egyértelműen elkülönített szerepkört kezel:
+
+* **Vendég (nem bejelentkezett látogató):** A portál nyilvános belépési felületét látja; új felhasználói fiókot regisztrálhat és meglévő fiókjával bejelentkezhet. A felügyelt weboldalakhoz és vizsgálati adatokhoz belépés nélkül nem fér hozzá.
+* **Regisztrált felhasználó (Üzemeltető):** Hitelesítés után kizárólag a saját fiókjához tartozó weboldalakat kezelheti: új oldalakat vehet fel, azonnali vizsgálatokat indíthat, visszanézheti a vizsgálati előzményeket, lezárhatja a nyitott incidenseket, illetve törölheti saját oldalait.
+* **Adminisztrátor:** Rendelkezik a regisztrált felhasználók minden jogosultságával, emellett eléri az adminisztrátori műszerfalat, ahol rendszerszintű statisztikákat láthat és moderálhatja (törölheti) a rendszerben rögzített bármely weboldalt.
+
+### 6.2. Használatieset-diagram (UML Use-Case)
+
+Az alábbi diagram bemutatja a szerepkörök és a rendszer fő használati esetei közötti kapcsolatokat, valamint a kötelező (`«include»`) és feltételes (`«extend»`) részfolyamatokat:
+
+```mermaid
+flowchart LR
+    Vendeg["Vendég<br/>(Nem bejelentkezett)"]
+    User["Regisztrált felhasználó<br/>(Üzemeltető)"]
+    Admin["Adminisztrátor"]
+
+    Admin -. "örökli jogosultságait" .-> User
+
+    subgraph SecAudit ["SecAudit Rendszer (v1.0)"]
+        UC01(["UC-01: Regisztráció és bejelentkezés"])
+        UC06(["UC-06: Saját weboldal felvétele, listázása és törlése"])
+        UC02(["UC-02: Azonnali biztonsági és elérhetőségi vizsgálat"])
+        UC03(["UC-03: Vizsgálati előzmények megtekintése"])
+        UC04(["UC-04: Nyitott incidens feloldása"])
+        UC05(["UC-05: Admin műszerfal és weboldal-moderáció"])
+        INC_URL(["URL-ellenőrzés és SSRF-védelem"])
+        EXT_INC(["Automatikus incidensnyitás"])
+    end
+
+    Vendeg --> UC01
+    User --> UC06
+    User --> UC02
+    User --> UC03
+    User --> UC04
+    Admin --> UC05
+
+    UC06 -. "«include»" .-> INC_URL
+    UC02 -. "«include»" .-> INC_URL
+    EXT_INC -. "«extend»" .-> UC02
+```
+
+**Az ábra szöveges magyarázata:** A **Vendég** kizárólag a regisztrációt és a bejelentkezést (`UC-01`) kezdeményezheti. A **Regisztrált felhasználó** a saját weboldalai kezeléséhez (`UC-06`), az azonnali biztonsági vizsgálathoz (`UC-02`), az előzmények megtekintéséhez (`UC-03`) és a nyitott incidensek feloldásához (`UC-04`) fér hozzá. Az **Adminisztrátor** örökli a regisztrált felhasználó valamennyi jogosultságát, és kiegészítő jogosultságként eléri az admin műszerfalat és moderációt (`UC-05`). Mind a weboldal felvétele (`UC-06`), mind a vizsgálat indítása (`UC-02`) kötelezően magában foglalja (`«include»`) az URL-ellenőrzést és a belső hálózati címek tiltását (SSRF-védelem). Amennyiben a vizsgálat során a célweboldal elérhetetlen vagy szerverhibát ad vissza, a folyamat feltételesen (`«extend»`) kiegészül egy automatikus incidens megnyitásával.
+
+---
+
 ## 10. Fogalomszótár
 
 * **Állapotjelző (Osztályzat A–F):** A biztonsági és elérhetőségi vizsgálat 0–100 pontos eredményének betűjeles összefoglalása (`A`: 90–100, `B`: 75–89, `C`: 60–74, `D`: 40–59, `F`: 0–39 vagy elérhetetlen oldal).
