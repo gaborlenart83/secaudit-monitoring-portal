@@ -383,6 +383,67 @@ Az alábbi vázlatok a SecAudit portál négy fő képernyőjének elrendezésé
 
 ---
 
+## 8. Forgatókönyvek (Scenariók)
+
+Az alábbi életszerű használati történetek bemutatják, hogyan zajlik a rendszer napi használata a különböző szerepkörök szemszögéből.
+
+### 8.1. Regisztráció, új ügyféloldal felvétele és sikeres biztonsági vizsgálat
+**Szereplő:** Péter, webüzemeltető munkatárs (először Vendég, majd Regisztrált felhasználó).
+
+Péter új ügyfél weboldalát veszi át üzemeltetésre. Megnyitja böngészőjében a SecAudit portált, és a **Regisztráció** fülre kattint. Megadja céges e-mail címét és egy 10 karakteres jelszót (amely megfelel a minimum 8 karakteres követelménynek), majd elküldi az űrlapot. A sikeres regisztráció után bejelentkezik, és megérkezik az üres **Irányítópultra**.
+
+A felső űrlapon megadja az ügyfél weboldalának nevét (*„Alfa Webáruház”*) és címét (`https://alfa-shop.hu`), majd a **Hozzáadás** gombra kattint. A weboldal megjelenik a listában. Péter rákattint a **Vizsgálat indítása** gombra: néhány száz ezredmásodperc múlva a rendszer megjeleníti a **85/100 – B** jelvényt és a `215 ms` válaszidőt. Péter megnyitja a **Részletek** nézetet, ahol azonnal látja, hogy a HTTPS, a CSP és az X-Frame-Options rendben van, de a **HSTS** fejléc még hiányzik — ezt feljegyzi a következő karbantartási feladatai közé.
+
+### 8.2. Tiltott belső hálózati cím elutasítása (SSRF-védelem)
+**Szereplő:** Péter, regisztrált felhasználó.
+
+Péter véletlenül a saját gépén futó fejlesztői címet (`http://localhost:8080`) vagy egy belső irodai szerver címét (`http://192.168.1.10`) próbálja felvenni az irányítópulton. A **Hozzáadás** gomb megnyomásakor a rendszer azonnal blokkolja a kérést, nem menti el a címet, és egyértelmű piros hibaüzenetben jelzi, hogy a helyi és belső hálózati címek ellenőrzése biztonsági okból tiltott. Péter kijavítja a címet a nyilvános domainre, amelyet a rendszer már hiba nélkül elfogad.
+
+### 8.3. Szerverleállás észlelése, automatikus incidens és feloldás
+**Szereplő:** Péter, regisztrált felhasználó.
+
+Egy későbbi ellenőrzéskor az egyik ügyfél webszervere átmenetileg nem válaszol (vagy `503` szerverhibát ad). Amikor Péter elindítja a vizsgálatot, a rendszer legfeljebb 5 másodperc elteltével lezárja a várakozást, `0/100 – F` eredményt rögzít a vizsgálati előzményekbe, és a felület hibamentes működése mellett automatikusan létrehoz egy **Nyitott** incidenst.
+
+Péter újraindítja az érintett webszervert, majd visszatér a SecAudit felületre, és újra lefuttatja a vizsgálatot, amely már `200 OK` eredménnyel zárul. Ezután a weboldal **Részletek** oldalán a nyitott incidens mellett megnyomja a **Megoldva** gombot. Az incidens státusza azonnal **Megoldva** állapotra vált a lezárás pontos időpontjával együtt, így a kimaradás és a helyreállítás utólag is visszakereshető marad.
+
+### 8.4. Adminisztrátori ellenőrzés és moderáció
+**Szereplő:** Anna, üzemeltetési vezető (Adminisztrátor).
+
+Anna az adminisztrátori fiókjával belépve megnyitja a felső menüből az **Admin műszerfal** nézetet. A statisztikai kártyákról leolvassa az aktuális felhasználó-, weboldal-, vizsgálat- és nyitott incidensszámot. A globális weboldallistában észreveszi, hogy egy korábbi, már megszűnt projekt tesztoldala még mindig bent maradt az egyik kolléga fiókjában. A sor végén a **Törlés** gombra kattint, megerősíti a felugró párbeszédablakban a törlést, mire a rendszer eltávolítja a weboldalt az összes kapcsolódó mérésével és incidensével együtt, és azonnal frissíti az összesítő számlálókat.
+
+---
+
+## 9. Funkció – Követelmény megfeleltetési táblázat
+
+Az alábbi nyomonkövethetőségi mátrix igazolja, hogy a követelményspecifikációból átvett valamennyi **1.0-s verziójú** funkcionális és nemfunkcionális követelmény maradéktalanul le van fedve a használati esetekben és a felhasználói felületen.
+
+### 9.1. Funkcionális követelmények megfeleltetése (`v1.0`)
+
+| Követelmény ID | Követelmény neve | Kapcsolódó használati eset | Érintett képernyő / funkció | Státusz (`v1.0`) |
+| :--- | :--- | :--- | :--- | :---: |
+| **KÖV-01** | Felhasználói regisztráció és bejelentkezés | `UC-01` | Bejelentkezés és Regisztráció képernyő (`7.1`), 8 karakteres jelszóvalidáció | Megvalósított |
+| **KÖV-02** | Saját weboldalak nyilvántartása (felvétel, listázás, törlés) | `UC-06` | Felhasználói irányítópult (`7.2`) – űrlap, saját lista, törlés megerősítéssel | Megvalósított |
+| **KÖV-03** | URL-ellenőrzés és SSRF-védelem | `UC-06`, `UC-02` | Új weboldal felvétele (`7.2`) és vizsgálat indítása – belső/privát IP és tiltott protokoll szűrése | Megvalósított |
+| **KÖV-04** | Azonnali biztonsági és elérhetőségi vizsgálat (Scan) | `UC-02` | Irányítópult (`7.2`) és Részletező (`7.3`) – Vizsgálat gomb, 0–100 pont és A–F jelvény | Megvalósított |
+| **KÖV-05** | Automatikus incidensgenerálás és incidensfeloldás | `UC-02`, `UC-04` | Weboldal részletező (`7.3`) – Incidensek blokk, „Megoldva” művelet időbélyeggel | Megvalósított |
+| **KÖV-06** | Vizsgálati előzmények megtekintése | `UC-03` | Weboldal részletező (`7.3`) – Vizsgálati előzmények táblázat fejléc-részletekkel | Megvalósított |
+| **KÖV-07** | Adminisztrátori műszerfal és weboldal-moderáció | `UC-05` | Adminisztrátori műszerfal (`7.4`) – statisztikai kártyák, globális lista, moderációs törlés | Megvalósított |
+
+*(Megjegyzés: A `KÖV-08`, `KÖV-09` és `KÖV-10` követelmények a `1.2.` fejezet szerint tudatosan a `v2.0` fejlesztési fázisba ütemezettek.)*
+
+### 9.2. Nemfunkcionális követelmények megfeleltetése (`v1.0`)
+
+| Követelmény ID | Követelmény neve | Lefedettség a funkcionális működésben |
+| :--- | :--- | :--- |
+| **NFK-01** | Válaszidő és vizsgálati időtúllépés | Az irányítópult és részletező nézetek ≤ 2 mp alatt töltenek be; az `UC-02` vizsgálat legfeljebb 5 másodperces időkorláttal fut. |
+| **NFK-02** | Adatvédelem, hozzáférés- és SSRF-védelem | Minimum 8 karakteres jelszó (`UC-01`), szerepkör- és tulajdonos-alapú elszigetelés (`UC-03`–`UC-06`), 100%-os SSRF-szűrés (`UC-02`, `UC-06`). |
+| **NFK-03** | Platformfüggetlenség és könnyű üzemeltetés | Böngészőből telepítés nélkül elérhető webes felület, konténerizált Linux-kompatibilis szerveroldallal. |
+| **NFK-04** | Magyar nyelvű, reszponzív felhasználói felület | Mind a négy képernyő (`7.1`–`7.4`) teljes egészében magyar nyelvű, asztali és mobil nézetre optimalizált, szöveges visszajelzésekkel. |
+| **NFK-05** | Hibatűrés és automatizált tesztelhetőség | Elérhetetlen célweboldal esetén szabályozott `F` értékelés és incidensnyitás (`UC-02`); a pontozási és URL-szűrő logika ≥ 90% egységteszt-lefedettséggel igazolt. |
+| **NFK-06** | Kaszkádolt adattörlés és adatkonzisztencia | Saját (`UC-06`) és adminisztrátori (`UC-05`) weboldaltörléskor minden kapcsolódó vizsgálati előzmény és incidens is automatikusan törlődik. |
+
+---
+
 ## 10. Fogalomszótár
 
 * **Állapotjelző (Osztályzat A–F):** A biztonsági és elérhetőségi vizsgálat 0–100 pontos eredményének betűjeles összefoglalása (`A`: 90–100, `B`: 75–89, `C`: 60–74, `D`: 40–59, `F`: 0–39 vagy elérhetetlen oldal).
