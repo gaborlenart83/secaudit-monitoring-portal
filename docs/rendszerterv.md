@@ -504,3 +504,52 @@ A SecAudit konténerizált felépítése lehetővé teszi az azonos lépésekkel
 6. **Éles VPS biztonsági ajánlások (OCI Ubuntu LTS):**
    * Tűzfalon (`ufw` / OCI Security List) kizárólag a szükséges publikus portok (`80`/`443` reverse proxy mögött, vagy demó esetén `3000` és `5000`) engedélyezése; a `3306`-os MySQL port publikus elérésének tiltása.
    * Produkciós domain esetén HTTPS végpont biztosítása `Nginx` reverse proxy és `Let's Encrypt` tanúsítvány segítségével.
+
+   ---
+
+## 12. Karbantartási terv
+
+A rendszer hosszú távú, biztonságos üzemeltetése és továbbfejlesztése az ISO/IEC 14764 szabvány szerinti négy karbantartási kategória mentén történik:
+
+### 12.1. Hibajavító (Corrective) karbantartás
+* Felhasználói visszajelzések vagy futásidejű naplók (`docker compose logs -f backend`) alapján feltárt hibák rögzítése GitHub Issue-ként (`bug` címkével).
+* Javítás dedikált `fix/...` ágon, kötelezően új regressziós `Jest` teszttel (ha üzleti logikát érint) és zöld CI-ellenőrzéssel történő beolvasztással.
+
+### 12.2. Adaptív (Adaptive) karbantartás
+* A futtatókörnyezet (`Node.js 20 LTS`, `MySQL 8.0`, `React 18`, `Prisma ORM`) és az `npm` függőségek rendszeres biztonsági frissítése (`npm audit`, Docker alap-image frissítés).
+* A biztonsági fejlécek értékelésének naprakészen tartása a változó **OWASP Secure Headers** ajánlásoknak és böngészőszabványoknak megfelelően.
+
+### 12.3. Tökéletesítő (Perfective) karbantartás – `v2.0` fejlesztési irányok
+A Követelményspecifikációban `v2.0`-ra ütemezett funkciók megvalósítása a meglévő architektúra bővítésével:
+* **Ütemezett háttérvizsgálat és e-mail riasztás (`KÖV-08`):** Időzített feladatütemező (pl. `node-cron`) és SMTP értesítő modul integrálása a `MONITORED_SITE.isActive = true` rekordokra.
+* **Weboldal szerkesztése és felügyelet szüneteltetése (`KÖV-09`):** `PATCH /api/sites/:id` végpont és felületi szerkesztő/kapcsoló hozzáadása a meglévő `isActive` mező kihasználásával.
+* **Felhasználók adminisztrátori kezelése (`KÖV-10`):** Felhasználó-listázó, szerepkör-módosító és fiókfelfüggesztő végpontok az admin modulban.
+
+### 12.4. Megelőző (Preventive) karbantartás
+* **Adatbázis biztonsági mentés:** Rendszeres (napi/heti) logikai mentés ütemezése a `MySQL` konténerből (`mysqldump`), külön tárolóra mentve, periodikus visszaállítási próbával:
+  ```bash
+  docker compose exec db mysqldump -u secaudit_user -p secaudit > backup_$(date +%F).sql
+  ```
+* **Kódminőség és tesztlefedettség megőrzése:** A `GitHub Actions` CI workflow fenntartása, a ≥ 90%-os `Jest` kódlefedettség megtartása minden új üzleti modulnál.
+* **Napló- és tárhelyfelügyelet:** A Docker konténernaplók méretkorlátozása (`json-file` log rotation) és az OCI VPS erőforrás-kihasználtságának időszakos ellenőrzése.
+
+---
+
+## 13. Fogalomszótár
+
+* **3NF (Harmadik normálforma):** Relációs adatbázis-tervezési elv, amely kizárja az adatredundanciát és a tranzitív függőségeket, biztosítva az adatok konzisztenciáját.
+* **Axios:** Ígéretalapú (`Promise`) HTTP-kliens könyvtár a `React` frontend számára a backend REST API hívások és `JWT` fejlécek kezeléséhez.
+* **bcrypt:** Kriptográfiai jelszó-hashelő algoritmus beépített sózással (*salt*) és állítható számítási költséggel, amely visszafejthetetlenül tárolja a jelszavakat.
+* **CI (Continuous Integration / Folyamatos integráció):** Automatizált ellenőrzési folyamat (`GitHub Actions`), amely minden kódmódosításnál lefuttatja a teszteket, megelőzve hibás kód beolvasztását a `main` ágba.
+* **Docker / Docker Compose:** Konténerizációs platform és többkonténeres orchestrációs eszköz, amely a frontend, backend és adatbázis szolgáltatásokat egységes, reprodukálható környezetben futtatja.
+* **HITL (Human-in-the-Loop):** Olyan fejlesztési és validációs gyakorlat, amelyben a mesterséges intelligencia által javasolt terveket vagy kódokat a felelős mérnök ellenőrzi, korrigálja és hagyja jóvá.
+* **IDOR (Insecure Direct Object Reference):** Hozzáférés-vezérlési sérülékenység, amelynél egy felhasználó az erőforrás azonosítójának módosításával mások adataihoz férne hozzá; a SecAudit ezt tulajdonosi (`userId`) ellenőrzéssel előzi meg.
+* **Jest:** JavaScript/Node.js egységtesztelő és kódlefedettség-mérő (*coverage*) keretrendszer.
+* **JWT (JSON Web Token):** Digitálisan aláírt, kompakt tokenformátum állapotmentes (*stateless*) felhasználói hitelesítéshez és szerepkör-átadáshoz.
+* **`onDelete: Cascade`:** Relációs adatbázis- és `Prisma` integritási szabály, amely egy szülőrekord (`MONITORED_SITE`) törlésekor automatikusan törli az összes hozzá hivatkozó gyermekrekordot (`SECURITY_SCAN`, `INCIDENT_LOG`).
+* **ORM (Object-Relational Mapping / Prisma):** Adatelérési réteg, amely a relációs adatbázis tábláit és lekérdezéseit típusbiztos alkalmazáskódra képezi le.
+* **RBAC (Role-Based Access Control):** Szerepkör-alapú hozzáférés-szabályozás (`USER`, `ADMIN`), amely a végpontok elérését a felhasználó szerepköréhez köti.
+* **REST API:** HTTP-protokollra és szabványos metódusokra (`GET`, `POST`, `PATCH`, `DELETE`) épülő, JSON-formátumú kliens–szerver kommunikációs interfész.
+* **SPA (Single Page Application):** Olyan egyoldalas webalkalmazás (`React 18` + `React Router v6`), amely teljes oldal-újratöltés nélkül, dinamikusan frissíti a nézeteket.
+* **SSRF (Server-Side Request Forgery):** Olyan támadási mód, amely a szervert belső vagy privát hálózati címek lekérdezésére kényszerítené; ellene a `urlValidator.js` többszintű szűrője véd.
+* **Swagger UI (OpenAPI):** Interaktív, böngészőben elérhető (`/api-docs`) API-dokumentációs és kipróbálási felület.
