@@ -90,6 +90,167 @@ Az alábbi követelménylista a követelményspecifikációból átemelt, az **1
 
 ---
 
+## 6. Használati esetek
+
+### 6.1. Szerepkörök (Aktorok)
+
+A rendszer három, egymástól egyértelműen elkülönített szerepkört kezel:
+
+* **Vendég (nem bejelentkezett látogató):** A portál nyilvános belépési felületét látja; új felhasználói fiókot regisztrálhat és meglévő fiókjával bejelentkezhet. A felügyelt weboldalakhoz és vizsgálati adatokhoz belépés nélkül nem fér hozzá.
+* **Regisztrált felhasználó (Üzemeltető):** Hitelesítés után kizárólag a saját fiókjához tartozó weboldalakat kezelheti: új oldalakat vehet fel, azonnali vizsgálatokat indíthat, visszanézheti a vizsgálati előzményeket, lezárhatja a nyitott incidenseket, illetve törölheti saját oldalait.
+* **Adminisztrátor:** Rendelkezik a regisztrált felhasználók minden jogosultságával, emellett eléri az adminisztrátori műszerfalat, ahol rendszerszintű statisztikákat láthat és moderálhatja (törölheti) a rendszerben rögzített bármely weboldalt.
+
+### 6.2. Használatieset-diagram (UML Use-Case)
+
+Az alábbi diagram bemutatja a szerepkörök és a rendszer fő használati esetei közötti kapcsolatokat, valamint a kötelező (`«include»`) és feltételes (`«extend»`) részfolyamatokat:
+
+```mermaid
+flowchart LR
+    Vendeg["Vendég<br/>(Nem bejelentkezett)"]
+    User["Regisztrált felhasználó<br/>(Üzemeltető)"]
+    Admin["Adminisztrátor"]
+
+    Admin -. "örökli jogosultságait" .-> User
+
+    subgraph SecAudit ["SecAudit Rendszer (v1.0)"]
+        UC01(["UC-01: Regisztráció és bejelentkezés"])
+        UC06(["UC-06: Saját weboldal felvétele, listázása és törlése"])
+        UC02(["UC-02: Azonnali biztonsági és elérhetőségi vizsgálat"])
+        UC03(["UC-03: Vizsgálati előzmények megtekintése"])
+        UC04(["UC-04: Nyitott incidens feloldása"])
+        UC05(["UC-05: Admin műszerfal és weboldal-moderáció"])
+        INC_URL(["URL-ellenőrzés és SSRF-védelem"])
+        EXT_INC(["Automatikus incidensnyitás"])
+    end
+
+    Vendeg --> UC01
+    User --> UC06
+    User --> UC02
+    User --> UC03
+    User --> UC04
+    Admin --> UC05
+
+    UC06 -. "«include»" .-> INC_URL
+    UC02 -. "«include»" .-> INC_URL
+    EXT_INC -. "«extend»" .-> UC02
+```
+
+**Az ábra szöveges magyarázata:** A **Vendég** kizárólag a regisztrációt és a bejelentkezést (`UC-01`) kezdeményezheti. A **Regisztrált felhasználó** a saját weboldalai kezeléséhez (`UC-06`), az azonnali biztonsági vizsgálathoz (`UC-02`), az előzmények megtekintéséhez (`UC-03`) és a nyitott incidensek feloldásához (`UC-04`) fér hozzá. Az **Adminisztrátor** örökli a regisztrált felhasználó valamennyi jogosultságát, és kiegészítő jogosultságként eléri az admin műszerfalat és moderációt (`UC-05`). Mind a weboldal felvétele (`UC-06`), mind a vizsgálat indítása (`UC-02`) kötelezően magában foglalja (`«include»`) az URL-ellenőrzést és a belső hálózati címek tiltását (SSRF-védelem). Amennyiben a vizsgálat során a célweboldal elérhetetlen vagy szerverhibát ad vissza, a folyamat feltételesen (`«extend»`) kiegészül egy automatikus incidens megnyitásával.
+
+### 6.3. Részletes használatieset-leírások
+
+#### UC-01 – Regisztráció és bejelentkezés
+* **Kapcsolódó követelmények:** `KÖV-01`, `NFK-02`
+* **Elsődleges szereplő:** Vendég
+* **Rövid leírás:** A látogató új felhasználói fiókot hoz létre, vagy meglévő e-mail címével és jelszavával belép a rendszerbe.
+* **Előfeltételek:** A felhasználó nincs bejelentkezve, és megnyitotta a SecAudit portált böngészőjében.
+* **Normál lefutás (Regisztráció):**
+  1. A vendég a belépési oldalról átvált a **Regisztráció** felületre.
+  2. Megadja érvényes e-mail címét és egy legalább **8 karakter hosszú** jelszót, majd elküldi az űrlapot.
+  3. A rendszer ellenőrzi az e-mail cím formátumát, egyediségét és a jelszó minimális hosszát.
+  4. A rendszer elmenti az új fiókot (a jelszót visszafejthetetlen formában tárolva), és sikeres regisztrációs visszajelzést jelenít meg.
+* **Normál lefutás (Bejelentkezés):**
+  1. A vendég a **Bejelentkezés** felületen megadja e-mail címét és jelszavát, majd megnyomja a Belépés gombot.
+  2. A rendszer ellenőrzi a megadott belépési adatokat.
+  3. Sikeres azonosítás után a rendszer betölti a felhasználó szerepkörének megfelelő irányítópultot.
+* **Alternatív / kivételes ágak:**
+  * *Túl rövid jelszó vagy hibás e-mail formátum:* A rendszer elutasítja a regisztrációt, és magyar nyelvű hibaüzenetben jelzi a javítandó mezőt (pl. „A jelszónak legalább 8 karakter hosszúnak kell lennie”).
+  * *Már foglalt e-mail cím:* A rendszer figyelmezteti a felhasználót, hogy a megadott e-mail címmel már létezik fiók.
+  * *Hibás bejelentkezési adatok:* A rendszer megtagadja a belépést, és általános hibaüzenetet jelenít meg („Hibás e-mail cím vagy jelszó”) anélkül, hogy felfedné, melyik adat volt helytelen.
+* **Utófeltételek:** Regisztráció esetén létrejön az új felhasználói fiók; bejelentkezés esetén aktív felhasználói munkamenet nyílik, és a felhasználó hozzáfér a szerepköréhez tartozó felületekhez.
+
+---
+
+#### UC-02 – Azonnali biztonsági és elérhetőségi vizsgálat (Scan)
+* **Kapcsolódó követelmények:** `KÖV-03`, `KÖV-04`, `KÖV-05`, `NFK-01`, `NFK-05`
+* **Elsődleges szereplő:** Regisztrált felhasználó (vagy Adminisztrátor)
+* **Rövid leírás:** A felhasználó egy kattintással elindítja a kiválasztott weboldal elérhetőségi és passzív biztonsági ellenőrzését.
+* **Előfeltételek:** A felhasználó be van jelentkezve, és rendelkezik legalább egy felvett weboldallal.
+* **Normál lefutás:**
+  1. A felhasználó az irányítópulton vagy a weboldal részletező nézetén megnyomja a **Vizsgálat indítása (Scan)** gombot a kiválasztott weboldalnál.
+  2. A rendszer a művelet idejére folyamatjelzést mutat, és újból ellenőrzi, hogy a weboldal címe továbbra is publikus, engedélyezett URL-e (SSRF-védelem).
+  3. A rendszer passzív HTTP/HTTPS lekérdezést küld a célweboldalnak legfeljebb 5 másodperces időkorláttal.
+  4. A rendszer kiértékeli a HTTP státuszkódot, a válaszidőt (ms), a HTTPS meglétét, valamint a `HSTS`, `CSP` és `X-Frame-Options` biztonsági fejléceket.
+  5. A rendszer kiszámítja a 0–100 pontos biztonsági pontszámot és az A–F osztályzatot, elmenti a mérést az előzmények közé, és frissíti a weboldal kártyáján/sorában megjelenő jelvényt.
+* **Alternatív / kivételes ágak:**
+  * *A célweboldal elérhetetlen, időtúllépés történik vagy 5xx szerverhiba érkezik:* A rendszer `0` pontot és `F` osztályzatot rögzít a vizsgálati előzményekbe, a felület hibamentesen továbbműködik, és a rendszer automatikusan új **Nyitott** incidenst hoz létre (feltéve, hogy a weboldalhoz még nincs nyitott incidens vagy új hibaeseményként rögzítendő).
+  * *Tiltott belső hálózati cím észlelése:* A rendszer megtagadja a lekérdezést és biztonsági hibaüzenetet jelenít meg.
+* **Utófeltételek:** Az új vizsgálati eredmény elmentésre és megjelenítésre kerül; elérhetetlenség vagy 5xx hiba esetén nyitott incidens keletkezik.
+
+---
+
+#### UC-03 – Vizsgálati előzmények és fejléc-részletek megtekintése
+* **Kapcsolódó követelmények:** `KÖV-06`, `NFK-01`, `NFK-04`
+* **Elsődleges szereplő:** Regisztrált felhasználó (vagy Adminisztrátor)
+* **Rövid leírás:** A felhasználó megtekinti egy kiválasztott weboldal korábbi vizsgálati naplóját és a biztonsági fejlécek részletes állapotát.
+* **Előfeltételek:** A felhasználó be van jelentkezve, és rendelkezik legalább egy felvett weboldallal.
+* **Normál lefutás:**
+  1. A felhasználó az irányítópulton kiválaszt egy saját weboldalt a **Részletek** (vagy a weboldal neve) megnyitásával.
+  2. A rendszer betölti a weboldal részletező felületét, amelyen időrendben (legfrissebbel elöl) megjelennek a korábbi vizsgálatok.
+  3. A felhasználó áttekinti az egyes mérések időpontját, HTTP státuszkódját, válaszidejét (ms), pontszámát, A–F osztályzatát, valamint a HTTPS, HSTS, CSP és X-Frame-Options beállítások meglétét vagy hiányát.
+* **Alternatív / kivételes ágak:**
+  * *A weboldalon még nem történt vizsgálat:* A rendszer üres állapotú tájékoztató üzenetet jelenít meg, és felajánlja az első azonnali vizsgálat elindítását.
+  * *Más felhasználó weboldalának megnyitási kísérlete:* A rendszer megtagadja a hozzáférést, az idegen oldal adatai nem jelennek meg.
+* **Utófeltételek:** A felhasználó teljes körű képet kap a weboldal korábbi mérési eredményeiről és hiányzó biztonsági beállításairól.
+
+---
+
+#### UC-04 – Nyitott incidens feloldása
+* **Kapcsolódó követelmények:** `KÖV-05`, `NFK-02`
+* **Elsődleges szereplő:** Regisztrált felhasználó (vagy Adminisztrátor)
+* **Rövid leírás:** A felhasználó egy automatikusan megnyitott elérhetőségi hibajegyet (incidenst) a probléma elhárítása után megoldottnak jelöl.
+* **Előfeltételek:** A felhasználó be van jelentkezve, és valamely saját weboldalánál legalább egy **Nyitott** státuszú incidens szerepel.
+* **Normál lefutás:**
+  1. A felhasználó megnyitja az érintett weboldal részleteit vagy az incidensek listáját.
+  2. Azonosítja a nyitott incidenst (hiba oka, keletkezés időpontja).
+  3. A hiba elhárítása után megnyomja az incidens mellett található **Megoldva** gombot.
+  4. A rendszer átállítja az incidens állapotát **Megoldva** státuszra, rögzíti a lezárás időpontját, és azonnal frissíti a listát.
+* **Alternatív / kivételes ágak:**
+  * *Már lezárt incidens:* A „Megoldva” művelet nem jelenik meg vagy nem hajtható végre újra, a rendszer a lezárás időpontját mutatja.
+  * *Jogosulatlan módosítási kísérlet:* Más felhasználó incidensének lezárását a rendszer elutasítja.
+* **Utófeltételek:** Az incidens állapota lezárt (`Megoldva`) lesz a rögzített időbélyeggel együtt, a nyitott incidensek számlálója csökken.
+
+---
+
+#### UC-05 – Adminisztrátori műszerfal és weboldal-moderáció
+* **Kapcsolódó követelmények:** `KÖV-07`, `NFK-02`, `NFK-06`
+* **Elsődleges szereplő:** Adminisztrátor
+* **Rövid leírás:** Az adminisztrátor áttekinti a teljes rendszer összesített statisztikáit és a felhasználók által felvett összes weboldalt, valamint szükség esetén moderációs céllal törölhet weboldalakat.
+* **Előfeltételek:** A felhasználó **Adminisztrátor** szerepkörrel be van jelentkezve.
+* **Normál lefutás:**
+  1. Az adminisztrátor a navigációs menüből megnyitja az **Admin műszerfal** felületet.
+  2. A rendszer megjeleníti az összesített mutatókat (regisztrált felhasználók, felügyelt weboldalak, végrehajtott vizsgálatok és nyitott incidensek száma), valamint az összes felvett weboldal globális táblázatát (tulajdonos e-mail címével együtt).
+  3. Szabálytalan, hibás vagy felesleges bejegyzés esetén az adminisztrátor megnyomja az adott sor melletti **Törlés** gombot és megerősíti a műveletet.
+  4. A rendszer eltávolítja a kiválasztott weboldalt az összes hozzá tartozó vizsgálati előzménnyel és incidenssel együtt, majd frissíti a táblázatot és a statisztikákat.
+* **Alternatív / kivételes ágak:**
+  * *Sima felhasználó vagy vendég próbálja elérni az admin felületet:* A rendszer megtagadja a hozzáférést, a felület és a globális adatok nem töltődnek be (jogosultsági hiba / visszairányítás).
+  * *Törlés megszakítása:* Ha az adminisztrátor a megerősítő ablakban a Mégse opciót választja, semmilyen adat nem törlődik.
+* **Utófeltételek:** Az adminisztrátor naprakész képet kap a rendszer állapotáról; moderáció esetén a kiválasztott weboldal és kapcsolódó adatai véglegesen törlődnek.
+
+---
+
+#### UC-06 – Saját weboldal felvétele, listázása és törlése
+* **Kapcsolódó követelmények:** `KÖV-02`, `KÖV-03`, `NFK-02`, `NFK-06`
+* **Elsődleges szereplő:** Regisztrált felhasználó (vagy Adminisztrátor)
+* **Rövid leírás:** A felhasználó új felügyelendő weboldalt ad hozzá saját listájához, áttekinti a meglévő oldalait, illetve törli a már nem szükséges bejegyzéseket.
+* **Előfeltételek:** A felhasználó be van jelentkezve a rendszerbe.
+* **Normál lefutás (Weboldal felvétele és listázása):**
+  1. A felhasználó az irányítópulton kitölti az **Új weboldal hozzáadása** űrlapot (megnevezés és nyilvános `http://` vagy `https://` URL).
+  2. Megnyomja a **Hozzáadás** gombot.
+  3. A rendszer ellenőrzi a mezők kitöltöttségét, az URL formátumát és lefuttatja a belső hálózati címek elleni szűrést (SSRF-védelem).
+  4. Érvényes cím esetén a rendszer elmenti a weboldalt a felhasználó fiókjához, és azonnal megjeleníti a saját weboldalak listájában.
+* **Normál lefutás (Saját weboldal törlése):**
+  1. A felhasználó a saját weboldalainak listájában kiválasztja a törölni kívánt oldalt, és megnyomja a **Törlés** gombot.
+  2. A megjelenő megerősítő párbeszédablakban jóváhagyja a törlést.
+  3. A rendszer véglegesen törli a weboldalt, valamint a hozzá tartozó összes vizsgálati előzményt és incidenst, majd frissíti a listát.
+* **Alternatív / kivételes ágak:**
+  * *Tiltott protokoll vagy belső/helyi cím megadása (pl. `localhost`, privát IP-cím, `ftp://`, `file://`):* A rendszer elutasítja a mentést, és egyértelmű magyar nyelvű hibaüzenetben jelzi a tiltás okát.
+  * *Hiányzó név vagy érvénytelen URL formátum:* A rendszer validációs hibaüzenetet jelenít meg, mentés nem történik.
+  * *Törlés megszakítása:* A felhasználó visszalép a megerősítő ablakban, a weboldal és előzményei változatlanok maradnak.
+* **Utófeltételek:** Felvétel esetén az új weboldal megjelenik a felhasználó listájában és vizsgálhatóvá válik; törlés esetén a weboldal és minden kapcsolódó rekordja maradéktalanul eltűnik a rendszerből.
+
+---
+
 ## 10. Fogalomszótár
 
 * **Állapotjelző (Osztályzat A–F):** A biztonsági és elérhetőségi vizsgálat 0–100 pontos eredményének betűjeles összefoglalása (`A`: 90–100, `B`: 75–89, `C`: 60–74, `D`: 40–59, `F`: 0–39 vagy elérhetetlen oldal).
