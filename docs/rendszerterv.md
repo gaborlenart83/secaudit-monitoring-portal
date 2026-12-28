@@ -101,3 +101,65 @@ flowchart LR
 | **NFK-04** | Magyar nyelvű, reszponzív felület | `Bootstrap 5` reszponzív rácsrendszer (1920px, 1366px, 375px), teljes magyar lokalizáció, szöveges + színkódolt osztályzatok (WCAG 2.1). |
 | **NFK-05** | Hibatűrés és ≥ 90% tesztlefedettség | Kivételkezelés (`try/catch`) külső hálózati hibáknál, `Jest` unit tesztek (43/43 PASS, 93,12% Stmts, 97,91% Lines) és `GitHub Actions` CI. |
 | **NFK-06** | Kaszkádolt adattörlés és adatkonzisztencia | `Prisma` relációkon beállított `onDelete: Cascade` szabály a `Website` → `SecurityScan` és `Website` → `Incident` kapcsolatokon. |
+
+---
+
+## 5. Funkcionális terv
+
+### 5.1. Rendszerszereplők és jogosultsági mátrix
+
+A rendszer három szerepkört kezel, amelyeket a backend hitelesítési (`authMiddleware`) és szerepkör-ellenőrző (`requireAdmin`) rétege minden védett API-hívásnál kényszerít:
+
+| Funkció / Modul | Vendég (nem hitelesített) | Regisztrált felhasználó (`USER`) | Adminisztrátor (`ADMIN`) |
+| :--- | :---: | :---: | :---: |
+| Regisztráció és bejelentkezés | Igen | — | — |
+| Saját weboldalak felvétele és listázása | Nem | Igen | Igen |
+| Azonnali biztonsági vizsgálat (Scan) indítása | Nem | Igen (saját) | Igen (saját) |
+| Vizsgálati előzmények megtekintése | Nem | Igen (saját) | Igen (saját) |
+| Nyitott incidensek feloldása (`RESOLVED`) | Nem | Igen (saját) | Igen (saját) |
+| Saját weboldal törlése | Nem | Igen (saját) | Igen (saját) |
+| Admin műszerfal és rendszerstatisztikák | Nem | Nem | Igen |
+| Globális weboldallista és moderációs törlés | Nem | Nem | Igen |
+
+### 5.2. Menühierarchia és képernyő-navigáció
+
+A `React 18` alapú egyoldalas alkalmazás (SPA) kliensoldali útválasztása a bejelentkezési állapot és a szerepkör alapján szabályozza az elérhető nézeteket:
+
+* **Nyilvános útvonalak (Vendég):**
+  * `/login` – Bejelentkezés
+  * `/register` – Regisztráció (minimum 8 karakteres jelszókövetelmény)
+* **Védett felhasználói útvonalak (`USER` és `ADMIN`):**
+  * `/` (Irányítópult / Dashboard) – Saját weboldalak listája, új weboldal felvétele űrlap, gyors vizsgálat indítása és törlés
+  * `/websites/:id` (Weboldal részletező) – Incidensek listája és feloldása, időrendi vizsgálati előzmények, fejléc-bontás (`HTTPS`, `HSTS`, `CSP`, `X-Frame-Options`)
+* **Kiemelt adminisztrátori útvonal (`ADMIN`):**
+  * `/admin` (Admin műszerfal) – Összesített rendszerstatisztikák és globális weboldal-moderációs táblázat
+* **Állandó navigációs sáv (bejelentkezve):** Irányítópult hivatkozás, Admin hivatkozás (feltételesen, csak `ADMIN` szerepkörnél), aktuális felhasználó azonosítása és Kijelentkezés gomb (amely törli a kliensoldali tokent és visszairányít a `/login` oldalra).
+
+---
+
+## 6. Fizikai környezet
+
+### 6.1. Szerveroldali futtatókörnyezet (Üzemeltetés és konténerizáció)
+
+A rendszer platformfüggetlen, Linux alapú konténerizált környezetben futtatható (`Docker` és `Docker Compose`), így az éles/demó **Oracle Cloud Infrastructure (OCI) Ubuntu VPS** szerveren és helyi fejlesztői gépeken azonos konfigurációval telepíthető:
+
+| Konténer / Szolgáltatás | Alap image / Futási környezet | Feladat | Hálózati elérés / Port |
+| :--- | :--- | :--- | :--- |
+| **Frontend (`frontend`)** | `React 18` build + `Nginx` (vagy fejlesztői Vite/CRA szerver) | Statikus webes felület kiszolgálása és API kérések továbbítása | Publikus HTTP/HTTPS (`80` / `443` vagy helyi `5173`/`3000`) |
+| **Backend (`backend`)** | `Node.js 20` (`node:20-alpine`) + `Express` | REST API, hitelesítés (`JWT`), SSRF-védelem, biztonsági scanner | Belső konténerhálózat (`3001` / konfigurálható `PORT`) |
+| **Adatbázis (`db`)** | `MySQL 8` | Perzisztens relációs adattárolás Docker volume-on | Csak belső Docker hálózaton (`3306`), kívülről nem publikált |
+
+* **Minimális szerverigény:** 1 vCPU, 1 GB RAM, 10 GB tárhely, Linux operációs rendszer (pl. Ubuntu 22.04/24.04 LTS), `Docker Engine` és `Docker Compose` bővítmény.
+* **Környezeti változók (`.env`):** Az érzékeny konfigurációs értékek (`DATABASE_URL`, `JWT_SECRET`, adatbázis jelszavak, portok) nem kerülnek verziókezelésbe; futtatáskor környezeti változókból töltődnek be.
+
+### 6.2. Kliensoldali követelmények
+
+* Bármely szabványos, JavaScript-et és HTML5/CSS3 szabványt támogató modern böngésző (Google Chrome, Mozilla Firefox, Microsoft Edge, Safari legfrissebb kiadásai).
+* Kliensoldali telepítést nem igényel; asztali (1920×1080), laptop (1366×768) és mobil (375 px) kijelzőkön reszponzívan működik.
+
+### 6.3. Fejlesztői és minőségbiztosítási eszközök
+
+* **Fejlesztői környezet:** Visual Studio Code, Node.js 20 LTS, npm, Docker Desktop / Docker Engine.
+* **Adatbázis-kezelés:** `Prisma ORM` (sémadefiníció, migrációk, Prisma Client).
+* **Verziókezelés és projektmenedzsment:** Git, GitHub (Issues, Projects Kanban, Milestones, Pull Requests).
+* **Tesztelés és CI:** `Jest` (egységtesztek és kódlefedettség-mérés), `GitHub Actions` (automatikus CI pipeline minden `main` push és PR esetén).
